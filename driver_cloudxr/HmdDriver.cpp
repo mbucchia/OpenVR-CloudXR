@@ -1040,11 +1040,23 @@ namespace {
 
                         // Mark as finished.
                         m_clientProcessInfo = {};
+
+                        // Do not restart it right away: when SteamVR is shutting down, it refuses the connection and the
+                        // client exits immediately, over and over. Wait longer when it did not last.
+                        const auto now = std::chrono::steady_clock::now();
+                        const bool exitedQuickly = now - m_clientProcessStartTime < std::chrono::seconds(10);
+                        m_nextClientProcessLaunchAttempt =
+                            now + (exitedQuickly ? std::chrono::seconds(10) : std::chrono::seconds(2));
+                        if (exitedQuickly) {
+                            DriverLog("Client utility exited after %.1f seconds",
+                                      std::chrono::duration<float>(now - m_clientProcessStartTime).count());
+                        }
                     }
                 }
 
                 // Start the client process if needed.
-                if (!m_clientProcessInfo.dwProcessId) {
+                if (!m_clientProcessInfo.dwProcessId &&
+                    std::chrono::steady_clock::now() >= m_nextClientProcessLaunchAttempt) {
                     HMODULE thisDll = nullptr;
                     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -1066,8 +1078,13 @@ namespace {
                                        &info,
                                        &m_clientProcessInfo)) {
                         DriverLog("Failed to start client utility: %d", GetLastError());
+                        m_clientProcessInfo = {};
+                        // Do not retry (and log) on every frame.
+                        m_nextClientProcessLaunchAttempt = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                    } else {
+                        CloseHandle(m_clientProcessInfo.hThread);
+                        m_clientProcessStartTime = std::chrono::steady_clock::now();
                     }
-                    CloseHandle(m_clientProcessInfo.hThread);
                 }
 
                 if (InterlockedExchange(&m_sharedMemory->sendClickEvent, 0)) {
@@ -1808,6 +1825,8 @@ namespace {
         shared::SharedMemory* m_sharedMemory = nullptr;
         bool m_inClickEvent = false;
         PROCESS_INFORMATION m_clientProcessInfo = {};
+        std::chrono::steady_clock::time_point m_nextClientProcessLaunchAttempt = {};
+        std::chrono::steady_clock::time_point m_clientProcessStartTime = {};
 
         bool m_isFirstFrame = true;
 
