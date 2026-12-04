@@ -112,7 +112,7 @@ namespace {
                                                                   m_referenceSpace,
                                                                   side == 0 ? vr::TrackedControllerRole_LeftHand
                                                                             : vr::TrackedControllerRole_RightHand);
-                if (m_extensions.SupportsHandJointTracking &&
+                if (m_extensions.SupportsHandJointTracking && m_hasHandTracking &&
                     vr::VRSettings()->GetBool("driver_cloudxr", "enable_hand_tracking")) {
                     m_handDriver[side] = CreateHandDriver(m_instance,
                                                           m_session,
