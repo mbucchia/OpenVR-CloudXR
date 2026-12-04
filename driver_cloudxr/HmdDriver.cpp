@@ -154,55 +154,6 @@ namespace {
             }
 
             const bool useFovTangent = m_horizontalFovTangent < 1 || m_verticalFovTangent < 1;
-            if (!useFovTangent) {
-                vr::CVRHiddenAreaHelpers helpers = {vr::VRPropertiesRaw()};
-                for (int eye = 0; eye < xr::StereoView::Count; eye++) {
-                    // Query the visibility meshes from OpenXR.
-                    const auto getMaskVertices = [&](XrVisibilityMaskTypeKHR type) {
-                        std::vector<vr::HmdVector2_t> vertices;
-
-                        XrVisibilityMaskKHR mask = {XR_TYPE_VISIBILITY_MASK_KHR};
-                        if (m_extensions.SupportsVisibilityMask) {
-                            CHECK_XRCMD(xrGetVisibilityMaskKHR(
-                                m_session.Get(), XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, eye, type, &mask));
-                        }
-                        if (mask.vertexCountOutput != 0 && mask.indexCountOutput != 0) {
-                            mask.vertexCapacityInput = mask.vertexCountOutput;
-                            mask.indexCapacityInput = mask.indexCountOutput;
-                            std::vector<XrVector2f> visibilityMaskVertices(mask.vertexCountOutput);
-                            std::vector<uint32_t> visibilityMaskIndices(mask.indexCountOutput);
-
-                            mask.vertices = visibilityMaskVertices.data();
-                            mask.indices = visibilityMaskIndices.data();
-
-                            CHECK_XRCMD(xrGetVisibilityMaskKHR(
-                                m_session.Get(), XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, eye, type, &mask));
-
-                            for (const auto index : visibilityMaskIndices) {
-                                // NDC to UV.
-                                // TODO: The scale of the mask seems to be off.
-                                vertices.emplace_back(vr::HmdVector2_t{(visibilityMaskVertices[index].x + 1.f) / 2.f,
-                                                                       (visibilityMaskVertices[index].y + 1.f) / 2.f});
-                            }
-                        }
-
-                        return vertices;
-                    };
-
-                    {
-                        auto vertices = getMaskVertices(XR_VISIBILITY_MASK_TYPE_HIDDEN_TRIANGLE_MESH_KHR);
-                        helpers.SetHiddenArea((vr::EVREye)eye,
-                                              vr::k_eHiddenAreaMesh_Standard,
-                                              vertices.data(),
-                                              (uint32_t)vertices.size());
-                    }
-                    {
-                        auto vertices = getMaskVertices(XR_VISIBILITY_MASK_TYPE_VISIBLE_TRIANGLE_MESH_KHR);
-                        helpers.SetHiddenArea(
-                            (vr::EVREye)eye, vr::k_eHiddenAreaMesh_Inverse, vertices.data(), (uint32_t)vertices.size());
-                    }
-                }
-            }
             vr::VRProperties()->SetStringProperty(
                 container, vr::Prop_InputProfilePath_String, "{cloudxr}/input/cloudxrhmd_profile.json");
             vr::VRDriverInput()->CreateBooleanComponent(
@@ -295,6 +246,66 @@ namespace {
 
                 // Bootstrap the first frame, since our frame management is taking place in PostPresent().
                 CHECK_XRCMD(xrBeginFrame(m_session.Get(), nullptr));
+            }
+
+            // Setup the visibility mask. This must be done after the initial FOV was retrieved above.
+            if (!useFovTangent) {
+                vr::CVRHiddenAreaHelpers helpers = {vr::VRPropertiesRaw()};
+                for (int eye = 0; eye < xr::StereoView::Count; eye++) {
+                    // Query the visibility meshes from OpenXR.
+                    const auto getMaskVertices = [&](XrVisibilityMaskTypeKHR type) {
+                        std::vector<vr::HmdVector2_t> vertices;
+
+                        XrVisibilityMaskKHR mask = {XR_TYPE_VISIBILITY_MASK_KHR};
+                        if (m_extensions.SupportsVisibilityMask) {
+                            CHECK_XRCMD(xrGetVisibilityMaskKHR(
+                                m_session.Get(), XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, eye, type, &mask));
+                        }
+                        if (mask.vertexCountOutput != 0 && mask.indexCountOutput != 0) {
+                            mask.vertexCapacityInput = mask.vertexCountOutput;
+                            mask.indexCapacityInput = mask.indexCountOutput;
+                            std::vector<XrVector2f> visibilityMaskVertices(mask.vertexCountOutput);
+                            std::vector<uint32_t> visibilityMaskIndices(mask.indexCountOutput);
+
+                            mask.vertices = visibilityMaskVertices.data();
+                            mask.indices = visibilityMaskIndices.data();
+
+                            CHECK_XRCMD(xrGetVisibilityMaskKHR(
+                                m_session.Get(), XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, eye, type, &mask));
+
+                            // OpenXR gives the vertices on the z=-1 plane of the view (tangent space, Y up), while OpenVR
+                            // expects texture coordinates (0..1, top-left origin, Y down).
+                            const XrFovf& fov = m_cachedEyeFov[eye];
+                            const float left = tan(fov.angleLeft);
+                            const float right = tan(fov.angleRight);
+                            const float up = tan(fov.angleUp);
+                            const float down = tan(fov.angleDown);
+                            if (right > left && up > down) {
+                                for (const auto index : visibilityMaskIndices) {
+                                    const XrVector2f& vertex = visibilityMaskVertices[index];
+                                    const float u = (vertex.x - left) / (right - left);
+                                    const float v = (up - vertex.y) / (up - down);
+                                    vertices.emplace_back(vr::HmdVector2_t{u, v});
+                                }
+                            }
+                        }
+
+                        return vertices;
+                    };
+
+                    {
+                        auto vertices = getMaskVertices(XR_VISIBILITY_MASK_TYPE_HIDDEN_TRIANGLE_MESH_KHR);
+                        helpers.SetHiddenArea((vr::EVREye)eye,
+                                              vr::k_eHiddenAreaMesh_Standard,
+                                              vertices.data(),
+                                              (uint32_t)vertices.size());
+                    }
+                    {
+                        auto vertices = getMaskVertices(XR_VISIBILITY_MASK_TYPE_VISIBLE_TRIANGLE_MESH_KHR);
+                        helpers.SetHiddenArea(
+                            (vr::EVREye)eye, vr::k_eHiddenAreaMesh_Inverse, vertices.data(), (uint32_t)vertices.size());
+                    }
+                }
             }
 
             m_isFirstFrame = true;
