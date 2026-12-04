@@ -665,9 +665,6 @@ namespace {
                                    TLArg(time, "Time"));
 
             if (m_ready) {
-                const vr::PropertyContainerHandle_t container =
-                    vr::VRProperties()->TrackedDeviceToPropertyContainer(m_deviceIndex);
-
                 bool thumbstickClickState = false;
 
                 const auto updateButton = [&](Component index) {

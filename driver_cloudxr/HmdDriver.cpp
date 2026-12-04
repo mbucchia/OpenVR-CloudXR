@@ -243,7 +243,11 @@ namespace {
             if (m_sharedFileHandle) {
                 m_sharedMemory = (shared::SharedMemory*)MapViewOfFile(
                     m_sharedFileHandle.get(), FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(*m_sharedMemory));
-                memset(m_sharedMemory, 0, sizeof(*m_sharedMemory));
+                if (m_sharedMemory) {
+                    memset(m_sharedMemory, 0, sizeof(*m_sharedMemory));
+                } else {
+                    DriverLog("Failed to map shared memory: %d", GetLastError());
+                }
             }
 
             ApplySettingsChanges();
@@ -746,8 +750,7 @@ namespace {
 
             if (IsTraceEnabled()) {
                 m_gpuTimerCopy[m_currentTimerIndex]->stop();
-                m_currentTimerIndex = m_currentTimerIndex++;
-                m_currentTimerIndex = m_currentTimerIndex < k_numGpuTimers ? m_currentTimerIndex : 0;
+                m_currentTimerIndex = (m_currentTimerIndex + 1) % k_numGpuTimers;
             }
 
             // Submit the current frame.
@@ -956,9 +959,6 @@ namespace {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_ApplySettingsChanges", TLArg(m_deviceIndex, "ObjectId"));
 
-            const vr::PropertyContainerHandle_t container =
-                vr::VRProperties()->TrackedDeviceToPropertyContainer(m_deviceIndex);
-
             // Dispatch settings update to the controllers.
             for (uint32_t side = 0; side < 2; side++) {
                 m_controllerDriver[side]->ApplySettingsChanges();
@@ -979,9 +979,6 @@ namespace {
         void RunFrame() override {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_RunFrame", TLArg(m_deviceIndex, "ObjectId"));
-
-            const vr::PropertyContainerHandle_t container =
-                vr::VRProperties()->TrackedDeviceToPropertyContainer(m_deviceIndex);
 
             // Pump all events. We do nothing with them at this time.
             {
@@ -1648,7 +1645,6 @@ namespace {
             }
             {
                 XrReferenceSpaceCreateInfo spaceCreateInfo = {XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
-                const auto availableReferenceSpaces = xr::EnumerateReferenceSpaceTypes(m_session.Get());
                 spaceCreateInfo.referenceSpaceType =
                     m_hasStageSpace ? XR_REFERENCE_SPACE_TYPE_STAGE : XR_REFERENCE_SPACE_TYPE_LOCAL;
                 spaceCreateInfo.poseInReferenceSpace = Pose::Identity();

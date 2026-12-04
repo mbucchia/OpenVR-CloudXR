@@ -157,8 +157,9 @@ namespace {
                         }
                         value.resize(length);
 
-                        const auto pos = value.find(runtimeJson);
-                        if (pos != std::wstring::npos && pos == value.size() - runtimeJson.size()) {
+                        // Match the end of the path.
+                        if (value.size() >= runtimeJson.size() &&
+                            value.compare(value.size() - runtimeJson.size(), runtimeJson.size(), runtimeJson) == 0) {
                             TraceLoggingWriteTagged(local, "Driver_UseRuntime", TLArg(value.c_str(), "JsonPath"));
                             DriverLog("Using OpenXR runtime: '%ws'", value.c_str());
 
@@ -185,10 +186,15 @@ namespace {
                                     throw std::runtime_error("Failed to get 'library_path' node");
                                 }
 
+                                const char* libraryPath = cJSON_GetStringValue(library_path);
+                                if (!libraryPath) {
+                                    throw std::runtime_error("'library_path' is not a string");
+                                }
+
                                 const auto root = std::filesystem::path(value).parent_path();
-                                runtimeDll = root / cJSON_GetStringValue(library_path);
+                                runtimeDll = root / libraryPath;
                             } catch (std::runtime_error& exc) {
-                                DriverLog("Error parsing runtime JSON %s: %s", value.c_str(), exc.what());
+                                DriverLog("Error parsing runtime JSON %ws: %s", value.c_str(), exc.what());
                             }
                             cJSON_Delete(json);
                             break;
@@ -209,12 +215,16 @@ namespace {
                         PFN_xrNegotiateLoaderRuntimeInterface negotiateRuntimeInterface =
                             (PFN_xrNegotiateLoaderRuntimeInterface)GetProcAddress(m_runtime.get(),
                                                                                   "xrNegotiateLoaderRuntimeInterface");
+                        if (!negotiateRuntimeInterface) {
+                            throw std::runtime_error("Runtime DLL does not export xrNegotiateLoaderRuntimeInterface");
+                        }
+
                         XrNegotiateLoaderInfo loaderInfo = {};
                         loaderInfo.structType = XR_LOADER_INTERFACE_STRUCT_LOADER_INFO;
                         loaderInfo.structVersion = XR_LOADER_INFO_STRUCT_VERSION;
                         loaderInfo.structSize = sizeof(XrNegotiateLoaderInfo);
-                        loaderInfo.minInterfaceVersion = XR_CURRENT_LOADER_API_LAYER_VERSION;
-                        loaderInfo.maxInterfaceVersion = XR_CURRENT_LOADER_API_LAYER_VERSION;
+                        loaderInfo.minInterfaceVersion = XR_CURRENT_LOADER_RUNTIME_VERSION;
+                        loaderInfo.maxInterfaceVersion = XR_CURRENT_LOADER_RUNTIME_VERSION;
                         loaderInfo.minApiVersion = XR_MAKE_VERSION(1, 0, 0);
                         loaderInfo.maxApiVersion = XR_MAKE_VERSION(1, 0, 999);
                         XrNegotiateRuntimeRequest runtimeRequest = {};
@@ -444,7 +454,7 @@ namespace {
                 CHECK_CXRCMD(nv_cxr_service_set_boolean_property(m_service, property.c_str(), property.size(), value));
             };
             const auto setInt64Property = [&](const std::string& property, const int64_t value) {
-                DriverLog("Setting '%s' = %d", property.c_str(), value);
+                DriverLog("Setting '%s' = %lld", property.c_str(), value);
                 CHECK_CXRCMD(nv_cxr_service_set_int64_property(m_service, property.c_str(), property.size(), value));
             };
 

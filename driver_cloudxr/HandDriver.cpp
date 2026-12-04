@@ -234,8 +234,6 @@ namespace {
             const bool isLeft = m_role == vr::TrackedControllerRole_LeftHand;
             TraceLoggingWriteStart(local, "HandDriver_CreateBindings", TLArg(isLeft ? "Left" : "Right", "Role"));
 
-            const vr::PropertyContainerHandle_t container =
-                vr::VRProperties()->TrackedDeviceToPropertyContainer(m_deviceIndex);
             std::vector<XrActionSuggestedBinding> bindings;
 
             // Setup bindings for actions based on the OpenXR hand interaction profile. Caller must ensure that profile
@@ -574,9 +572,6 @@ namespace {
                                    TLArg(time, "Time"));
 
             if (m_ready) {
-                const vr::PropertyContainerHandle_t container =
-                    vr::VRProperties()->TrackedDeviceToPropertyContainer(m_deviceIndex);
-
                 const auto updateAnalog = [&](Component index) {
                     if (m_actions[index].Get() == XR_NULL_HANDLE) {
                         return false;
@@ -652,6 +647,9 @@ namespace {
                     jointActionValue(joints[XR_HAND_JOINT_INDEX_TIP_EXT], otherJoints[XR_HAND_JOINT_PALM_EXT]) >
                         0.75f ||
                     jointActionValue(otherJoints[XR_HAND_JOINT_INDEX_TIP_EXT], joints[XR_HAND_JOINT_PALM_EXT]) > 0.75f;
+            } else {
+                // Release the button if the gesture was disabled while it was held.
+                m_indexPalmTouch = false;
             }
 
             TraceLoggingWriteStop(local, "HandDriver_ProcessHandGestures");

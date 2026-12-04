@@ -222,6 +222,6 @@ namespace xr {
 
     static inline std::string ToString(const XrRect2Di& rect) {
         return xr::detail::_Fmt(
-            "((%.3f, %.3f), (%.3f, %.3f))", rect.offset.x, rect.offset.y, rect.extent.width, rect.extent.height);
+            "((%d, %d), (%d, %d))", rect.offset.x, rect.offset.y, rect.extent.width, rect.extent.height);
     }
 } // namespace xr
