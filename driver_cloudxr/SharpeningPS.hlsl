@@ -38,11 +38,13 @@ Texture2D<float4> sourceTexture : register(t0);
 
 AF3 CasLoad(ASU2 p)
 {
+    // CAS reads the neighboring pixels: stay within the region (the texture might contain the other eye).
+    p = clamp(p, ASU2(0, 0), ASU2(extent) - 1);
     if (yflip)
     {
-        p.y = extent.y - p.y;
+        p.y = extent.y - 1 - p.y;
     }
-    return sourceTexture.Load(int3(p, 0)).rgb;
+    return sourceTexture.Load(int3(ASU2(topLeft) + p, 0)).rgb;
 }
 
 void CasInput(inout AF1 r, inout AF1 g, inout AF1 b)

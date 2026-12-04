@@ -89,12 +89,6 @@
     <Natvis Include="$(MSBuildThisFileDirectory)..\..\natvis\wil.natstepfilter" />
   </ItemGroup>
   <ItemGroup>
-    <FxCompile Include="SharpeningCS.hlsl">
-      <Filter>Shaders</Filter>
-    </FxCompile>
-    <FxCompile Include="SharpeningSrgbCS.hlsl">
-      <Filter>Shaders</Filter>
-    </FxCompile>
     <FxCompile Include="FullscreenQuadVS.hlsl">
       <Filter>Shaders</Filter>
     </FxCompile>

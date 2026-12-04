@@ -35,9 +35,7 @@
 
 #include "FullscreenQuadVS.h"
 #include "YFlipPS.h"
-#include "SharpeningCS.h"
 #include "SharpeningPS.h"
-#include "SharpeningSrgbCS.h"
 
 using namespace driver;
 using namespace util;
@@ -468,15 +466,8 @@ namespace {
                           pSwapTextureSetDesc->nFormat,
                           pSwapTextureSetDesc->nSampleCount);
 
-                // Most runtimes are capable of creating UAV-compatible swapchains, even with SRGB formats. However
-                // CloudXR is not. Try with a fallback, and sharpening needs to be run with a Pixel Shader.
-                swapset->info.usageFlags |= XR_SWAPCHAIN_USAGE_UNORDERED_ACCESS_BIT;
-                if (XR_FAILED(xrCreateSwapchain(
-                        m_session.Get(), &swapset->info, swapset->swapchain.Put(xrDestroySwapchain)))) {
-                    swapset->info.usageFlags &= ~XR_SWAPCHAIN_USAGE_UNORDERED_ACCESS_BIT;
-                    CHECK_XRCMD(
-                        xrCreateSwapchain(m_session.Get(), &swapset->info, swapset->swapchain.Put(xrDestroySwapchain)));
-                }
+                CHECK_XRCMD(
+                    xrCreateSwapchain(m_session.Get(), &swapset->info, swapset->swapchain.Put(xrDestroySwapchain)));
 
                 uint32_t count = 0;
                 CHECK_XRCMD(xrEnumerateSwapchainImages(swapset->swapchain.Get(), 0, &count, nullptr));
@@ -511,8 +502,6 @@ namespace {
                     if (!index) {
                         // Create a shareable copy of the texture.
                         desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
-                        // The application texture does not need to be usable for compute.
-                        desc.BindFlags &= ~D3D11_BIND_UNORDERED_ACCESS;
                         // Ensure format is typed (for OpenGL interop).
                         desc.Format = (DXGI_FORMAT)swapset->info.format;
                         CHECK_HRCMD(m_d3d11Device->CreateTexture2D(
@@ -663,20 +652,21 @@ namespace {
                 color->layerIndex = (uint32_t)m_frameLayers.size();
 
                 // Special case: handle Y-flip for certain layers.
+                LayerRegion region;
                 auto bounds = perEye[eye].bounds;
                 if (bounds.vMin > bounds.vMax) {
                     std::swap(bounds.vMin, bounds.vMax);
                     if (m_isFovMutable) {
                         std::swap(layer.views[eye].fov.angleUp, layer.views[eye].fov.angleDown);
                     } else {
-                        color->doYFlip = true;
+                        region.doYFlip = true;
                     }
                 }
 
                 {
                     const int32_t width = color->info.width;
                     const int32_t height = color->info.height;
-                    layer.views[eye].subImage.imageRect = color->layerRect = {
+                    layer.views[eye].subImage.imageRect = region.rect = {
                         {
                             std::clamp((int32_t)std::round(bounds.uMin * width), 0, width),
                             std::clamp((int32_t)std::round(bounds.vMin * height), 0, height),
@@ -686,6 +676,9 @@ namespace {
                             std::clamp((int32_t)std::round((bounds.vMax - bounds.vMin) * height), 0, height),
                         }};
                 }
+
+                // Both eyes may use the same texture (eg: side-by-side), so keep track of each eye's region.
+                color->regions[eye] = region;
 
                 goodViewsCount++;
                 TraceLoggingWriteTagged(local,
@@ -1035,8 +1028,8 @@ namespace {
                         // Mark as finished.
                         m_clientProcessInfo = {};
 
-                        // Do not restart it right away: when SteamVR is shutting down, it refuses the connection and the
-                        // client exits immediately, over and over. Wait longer when it did not last.
+                        // Do not restart it right away: when SteamVR is shutting down, it refuses the connection and
+                        // the client exits immediately, over and over. Wait longer when it did not last.
                         const auto now = std::chrono::steady_clock::now();
                         const bool exitedQuickly = now - m_clientProcessStartTime < std::chrono::seconds(10);
                         m_nextClientProcessLaunchAttempt =
@@ -1285,6 +1278,32 @@ namespace {
         }
 
       private:
+        struct LayerRegion {
+            XrRect2Di rect = {};
+            bool doYFlip = false;
+        };
+
+        struct TextureSwapset {
+            std::array<HANDLE, 3> handles;
+            std::optional<uint32_t> acquiredIndex;
+            uint32_t nextIndex = 0;
+            xr::SwapchainHandle swapchain;
+
+            XrSwapchainCreateInfo info;
+            uint32_t pid;
+
+            std::array<ComPtr<ID3D11Texture2D>, 3> textures;
+            std::array<ComPtr<ID3D11Texture2D>, 3> swapchainTextures;
+
+            uint32_t layerIndex = 0;
+            std::array<std::optional<LayerRegion>, xr::StereoView::Count> regions;
+        };
+
+        struct FrameLayer {
+            XrCompositionLayerProjectionView views[xr::StereoView::Count] = {
+                {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}, {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
+        };
+
         void ProcessFrameSwapchains() {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_ProcessFrameSwapchains", TLArg(m_deviceIndex, "ObjectId"));
@@ -1312,190 +1331,180 @@ namespace {
                     ID3D11Texture2D* inputTexture = swapset.textures[*swapset.acquiredIndex].Get();
                     ID3D11Texture2D* swapchainTexture = swapset.swapchainTextures[*swapset.acquiredIndex].Get();
 
-                    if (swapset.layerIndex == 0 && m_sharpening > 0) {
-                        // Setup common resources for sharpening.
-                        ShaderConstants constants = {};
-                        constants.topLeft = swapset.layerRect.offset;
-                        constants.extent = swapset.layerRect.extent;
-                        constants.yFlip = swapset.doYFlip;
-                        CasSetup(constants.const0,
-                                 constants.const1,
-                                 m_sharpening,
-                                 (AF1)swapset.layerRect.extent.width,
-                                 (AF1)swapset.layerRect.extent.height,
-                                 (AF1)swapset.layerRect.extent.width,
-                                 (AF1)swapset.layerRect.extent.height);
-                        m_d3d11Context->UpdateSubresource(m_shaderConstants.Get(), 0, nullptr, &constants, 0, 0);
+                    const auto IsSameRegion = [](const LayerRegion& a, const LayerRegion& b) {
+                        return a.rect.offset.x == b.rect.offset.x && a.rect.offset.y == b.rect.offset.y &&
+                               a.rect.extent.width == b.rect.extent.width &&
+                               a.rect.extent.height == b.rect.extent.height && a.doYFlip == b.doYFlip;
+                    };
 
-                        ComPtr<ID3D11ShaderResourceView> srv;
-                        {
-                            D3D11_SHADER_RESOURCE_VIEW_DESC desc = {};
-                            desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-                            desc.Format = (DXGI_FORMAT)swapset.info.format;
-                            desc.Texture2D.MipLevels = 1;
-                            CHECK_HRCMD(m_d3d11Device->CreateShaderResourceView(
-                                inputTexture, &desc, srv.ReleaseAndGetAddressOf()));
+                    for (uint32_t eye = 0; eye < xr::StereoView::Count; eye++) {
+                        if (!swapset.regions[eye]) {
+                            continue;
                         }
 
-                        if (swapset.info.usageFlags & XR_SWAPCHAIN_USAGE_UNORDERED_ACCESS_BIT) {
-                            // Apply sharpening via Compute Shader.
-                            // Also flip if needed.
-                            TraceLoggingWriteTagged(local, "HmdDriver_ProcessFrameSwapchains_SharpenCS");
-                            m_d3d11Context->CSSetShader(IsSrgbFormat((DXGI_FORMAT)swapset.info.format)
-                                                            ? m_sharpeningShader[1].Get()
-                                                            : m_sharpeningShader[0].Get(),
-                                                        nullptr,
-                                                        0);
-                            m_d3d11Context->CSSetConstantBuffers(0, 1, m_shaderConstants.GetAddressOf());
-                            m_d3d11Context->CSSetShaderResources(0, 1, srv.GetAddressOf());
-                            ComPtr<ID3D11UnorderedAccessView> uav;
-                            {
-                                D3D11_UNORDERED_ACCESS_VIEW_DESC desc = {};
-                                desc.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
-                                desc.Format = GetUavFormat((DXGI_FORMAT)swapset.info.format);
-                                CHECK_HRCMD(m_d3d11Device->CreateUnorderedAccessView(
-                                    swapchainTexture, &desc, uav.ReleaseAndGetAddressOf()));
-                            }
-                            m_d3d11Context->CSSetUnorderedAccessViews(0, 1, uav.GetAddressOf(), nullptr);
-
-                            const uint32_t blockWidth = 16;
-                            const uint32_t blockHeight = 16;
-                            m_d3d11Context->Dispatch(
-                                ((swapset.layerRect.extent.width + blockWidth - 1) / blockWidth),
-                                ((swapset.layerRect.extent.height + blockHeight - 1) / blockHeight),
-                                1);
-
-                            // Unbind all resources to avoid D3D validation errors.
-                            {
-                                m_d3d11Context->CSSetShader(nullptr, nullptr, 0);
-                                ID3D11Buffer* nullCbv[] = {nullptr};
-                                m_d3d11Context->CSSetConstantBuffers(0, 1, nullCbv);
-                                ID3D11ShaderResourceView* nullSrv[] = {nullptr};
-                                m_d3d11Context->CSSetShaderResources(0, 1, nullSrv);
-                                ID3D11UnorderedAccessView* nullUav[] = {nullptr};
-                                m_d3d11Context->CSSetUnorderedAccessViews(0, 1, nullUav, nullptr);
-                            }
-                        } else {
-                            // Apply sharpening via Pixel Shader.
-                            // Also flip if needed.
-                            TraceLoggingWriteTagged(local, "HmdDriver_ProcessFrameSwapchains_SharpenPS");
-                            m_d3d11Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-                            m_d3d11Context->VSSetShader(m_fullscreenQuadShader.Get(), nullptr, 0);
-                            m_d3d11Context->PSSetShader(m_sharpeningShaderAlt.Get(), nullptr, 0);
-                            m_d3d11Context->PSSetConstantBuffers(0, 1, m_shaderConstants.GetAddressOf());
-                            m_d3d11Context->PSSetShaderResources(0, 1, srv.GetAddressOf());
-                            ComPtr<ID3D11RenderTargetView> rtv;
-                            {
-                                D3D11_RENDER_TARGET_VIEW_DESC desc = {};
-                                desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
-                                desc.Format = (DXGI_FORMAT)swapset.info.format;
-                                CHECK_HRCMD(m_d3d11Device->CreateRenderTargetView(
-                                    swapchainTexture, &desc, rtv.ReleaseAndGetAddressOf()));
-                            }
-                            m_d3d11Context->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);
-                            D3D11_VIEWPORT viewport = {};
-                            viewport.TopLeftX = (float)swapset.layerRect.offset.x;
-                            viewport.TopLeftY = (float)swapset.layerRect.offset.y;
-                            viewport.Width = (float)swapset.layerRect.extent.width;
-                            viewport.Height = (float)swapset.layerRect.extent.height;
-                            viewport.MaxDepth = 1.f;
-                            m_d3d11Context->RSSetViewports(1, &viewport);
-                            m_d3d11Context->OMSetDepthStencilState(m_noDepthTest.Get(), 0xff);
-
-                            m_d3d11Context->Draw(3, 0);
-
-                            // Unbind all resources to avoid D3D validation errors.
-                            {
-                                m_d3d11Context->VSSetShader(nullptr, nullptr, 0);
-                                m_d3d11Context->PSSetShader(nullptr, nullptr, 0);
-                                ID3D11Buffer* nullCbv[] = {nullptr};
-                                m_d3d11Context->PSSetConstantBuffers(0, 1, nullCbv);
-                                ID3D11ShaderResourceView* nullSrv[] = {nullptr};
-                                m_d3d11Context->PSSetShaderResources(0, 1, nullSrv);
-                                ID3D11RenderTargetView* nullRtv[] = {nullptr};
-                                m_d3d11Context->OMSetRenderTargets(1, nullRtv, nullptr);
-                            }
+                        // Skip the second eye if it is using the exact same region as the first eye.
+                        const auto& region = *swapset.regions[eye];
+                        if (eye > 0 && swapset.regions[0] && IsSameRegion(*swapset.regions[0], region)) {
+                            continue;
                         }
-                    } else if (swapset.doYFlip) {
-                        // Flip via Pixel Shader.
-                        TraceLoggingWriteTagged(local, "HmdDriver_ProcessFrameSwapchains_FlipPS");
 
-                        ShaderConstants constants = {};
-                        constants.topLeft = swapset.layerRect.offset;
-                        constants.extent = swapset.layerRect.extent;
-                        m_d3d11Context->UpdateSubresource(m_shaderConstants.Get(), 0, nullptr, &constants, 0, 0);
-
-                        m_d3d11Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-                        m_d3d11Context->VSSetShader(m_fullscreenQuadShader.Get(), nullptr, 0);
-                        m_d3d11Context->PSSetShader(m_yFlipShader.Get(), nullptr, 0);
-                        m_d3d11Context->PSSetConstantBuffers(0, 1, m_shaderConstants.GetAddressOf());
-                        ComPtr<ID3D11ShaderResourceView> srv;
-                        {
-                            D3D11_SHADER_RESOURCE_VIEW_DESC desc = {};
-                            desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-                            desc.Format = (DXGI_FORMAT)swapset.info.format;
-                            desc.Texture2D.MipLevels = 1;
-                            CHECK_HRCMD(m_d3d11Device->CreateShaderResourceView(
-                                inputTexture, &desc, srv.ReleaseAndGetAddressOf()));
-                        }
-                        m_d3d11Context->PSSetShaderResources(0, 1, srv.GetAddressOf());
-                        ComPtr<ID3D11RenderTargetView> rtv;
-                        {
-                            D3D11_RENDER_TARGET_VIEW_DESC desc = {};
-                            desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
-                            desc.Format = (DXGI_FORMAT)swapset.info.format;
-                            CHECK_HRCMD(m_d3d11Device->CreateRenderTargetView(
-                                swapchainTexture, &desc, rtv.ReleaseAndGetAddressOf()));
-                        }
-                        m_d3d11Context->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);
-                        D3D11_VIEWPORT viewport = {};
-                        viewport.TopLeftX = (float)swapset.layerRect.offset.x;
-                        viewport.TopLeftY = (float)swapset.layerRect.offset.y;
-                        viewport.Width = (float)swapset.layerRect.extent.width;
-                        viewport.Height = (float)swapset.layerRect.extent.height;
-                        viewport.MaxDepth = 1.f;
-                        m_d3d11Context->RSSetViewports(1, &viewport);
-                        m_d3d11Context->OMSetDepthStencilState(m_noDepthTest.Get(), 0xff);
-
-                        m_d3d11Context->Draw(3, 0);
-
-                        // Unbind all resources to avoid D3D validation errors.
-                        {
-                            m_d3d11Context->VSSetShader(nullptr, nullptr, 0);
-                            m_d3d11Context->PSSetShader(nullptr, nullptr, 0);
-                            ID3D11Buffer* nullCbv[] = {nullptr};
-                            m_d3d11Context->PSSetConstantBuffers(0, 1, nullCbv);
-                            ID3D11ShaderResourceView* nullSrv[] = {nullptr};
-                            m_d3d11Context->PSSetShaderResources(0, 1, nullSrv);
-                            ID3D11RenderTargetView* nullRtv[] = {nullptr};
-                            m_d3d11Context->OMSetRenderTargets(1, nullRtv, nullptr);
-                        }
-                    } else {
-                        // Simply copy.
-                        TraceLoggingWriteTagged(local, "HmdDriver_ProcessFrameSwapchains_Copy");
-                        D3D11_BOX box = {};
-                        box.left = swapset.layerRect.offset.x;
-                        box.top = swapset.layerRect.offset.y;
-                        box.right = box.left + swapset.layerRect.extent.width;
-                        box.bottom = box.top + swapset.layerRect.extent.height;
-                        box.back = 1;
-                        m_d3d11Context->CopySubresourceRegion(swapchainTexture,
-                                                              0,
-                                                              swapset.layerRect.offset.x,
-                                                              swapset.layerRect.offset.y,
-                                                              0,
-                                                              inputTexture,
-                                                              0,
-                                                              &box);
+                        ProcessSwapchainRegion(swapset, inputTexture, swapchainTexture, region);
                     }
 
                     CHECK_XRCMD(xrReleaseSwapchainImage(swapset.swapchain.Get(), nullptr));
                     swapset.acquiredIndex.reset();
-                    swapset.doYFlip = false;
+                    swapset.regions = {};
                 }
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_ProcessFrameSwapchains");
+        }
+
+        void ProcessSwapchainRegion(const TextureSwapset& swapset,
+                                    ID3D11Texture2D* inputTexture,
+                                    ID3D11Texture2D* swapchainTexture,
+                                    const LayerRegion& region) {
+            TraceLocalActivity(local);
+            TraceLoggingWriteStart(local,
+                                   "HmdDriver_ProcessSwapchainRegion",
+                                   TLArg(region.rect.offset.x, "OffsetX"),
+                                   TLArg(region.rect.offset.y, "OffsetY"),
+                                   TLArg(region.rect.extent.width, "Width"),
+                                   TLArg(region.rect.extent.height, "Height"),
+                                   TLArg(region.doYFlip, "YFlip"));
+
+            if (swapset.layerIndex == 0 && m_sharpening > 0) {
+                // Setup common resources for sharpening.
+                ShaderConstants constants = {};
+                constants.topLeft = region.rect.offset;
+                constants.extent = region.rect.extent;
+                constants.yFlip = region.doYFlip;
+                CasSetup(constants.const0,
+                         constants.const1,
+                         m_sharpening,
+                         (AF1)region.rect.extent.width,
+                         (AF1)region.rect.extent.height,
+                         (AF1)region.rect.extent.width,
+                         (AF1)region.rect.extent.height);
+                m_d3d11Context->UpdateSubresource(m_shaderConstants.Get(), 0, nullptr, &constants, 0, 0);
+
+                ComPtr<ID3D11ShaderResourceView> srv;
+                {
+                    D3D11_SHADER_RESOURCE_VIEW_DESC desc = {};
+                    desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+                    desc.Format = (DXGI_FORMAT)swapset.info.format;
+                    desc.Texture2D.MipLevels = 1;
+                    CHECK_HRCMD(
+                        m_d3d11Device->CreateShaderResourceView(inputTexture, &desc, srv.ReleaseAndGetAddressOf()));
+                }
+
+                // Apply sharpening via Pixel Shader.
+                // Also flip if needed.
+                TraceLoggingWriteTagged(local, "HmdDriver_ProcessFrameSwapchains_SharpenPS");
+                m_d3d11Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+                m_d3d11Context->VSSetShader(m_fullscreenQuadShader.Get(), nullptr, 0);
+                m_d3d11Context->PSSetShader(m_sharpeningShader.Get(), nullptr, 0);
+                m_d3d11Context->PSSetConstantBuffers(0, 1, m_shaderConstants.GetAddressOf());
+                m_d3d11Context->PSSetShaderResources(0, 1, srv.GetAddressOf());
+                ComPtr<ID3D11RenderTargetView> rtv;
+                {
+                    D3D11_RENDER_TARGET_VIEW_DESC desc = {};
+                    desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+                    desc.Format = (DXGI_FORMAT)swapset.info.format;
+                    CHECK_HRCMD(
+                        m_d3d11Device->CreateRenderTargetView(swapchainTexture, &desc, rtv.ReleaseAndGetAddressOf()));
+                }
+                m_d3d11Context->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);
+                D3D11_VIEWPORT viewport = {};
+                viewport.TopLeftX = (float)region.rect.offset.x;
+                viewport.TopLeftY = (float)region.rect.offset.y;
+                viewport.Width = (float)region.rect.extent.width;
+                viewport.Height = (float)region.rect.extent.height;
+                viewport.MaxDepth = 1.f;
+                m_d3d11Context->RSSetViewports(1, &viewport);
+                m_d3d11Context->OMSetDepthStencilState(m_noDepthTest.Get(), 0xff);
+
+                m_d3d11Context->Draw(3, 0);
+
+                // Unbind all resources to avoid D3D validation errors.
+                {
+                    m_d3d11Context->VSSetShader(nullptr, nullptr, 0);
+                    m_d3d11Context->PSSetShader(nullptr, nullptr, 0);
+                    ID3D11Buffer* nullCbv[] = {nullptr};
+                    m_d3d11Context->PSSetConstantBuffers(0, 1, nullCbv);
+                    ID3D11ShaderResourceView* nullSrv[] = {nullptr};
+                    m_d3d11Context->PSSetShaderResources(0, 1, nullSrv);
+                    ID3D11RenderTargetView* nullRtv[] = {nullptr};
+                    m_d3d11Context->OMSetRenderTargets(1, nullRtv, nullptr);
+                }
+            } else if (region.doYFlip) {
+                // Flip via Pixel Shader.
+                TraceLoggingWriteTagged(local, "HmdDriver_ProcessFrameSwapchains_FlipPS");
+
+                ShaderConstants constants = {};
+                constants.topLeft = region.rect.offset;
+                constants.extent = region.rect.extent;
+                m_d3d11Context->UpdateSubresource(m_shaderConstants.Get(), 0, nullptr, &constants, 0, 0);
+
+                m_d3d11Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+                m_d3d11Context->VSSetShader(m_fullscreenQuadShader.Get(), nullptr, 0);
+                m_d3d11Context->PSSetShader(m_yFlipShader.Get(), nullptr, 0);
+                m_d3d11Context->PSSetConstantBuffers(0, 1, m_shaderConstants.GetAddressOf());
+                ComPtr<ID3D11ShaderResourceView> srv;
+                {
+                    D3D11_SHADER_RESOURCE_VIEW_DESC desc = {};
+                    desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+                    desc.Format = (DXGI_FORMAT)swapset.info.format;
+                    desc.Texture2D.MipLevels = 1;
+                    CHECK_HRCMD(
+                        m_d3d11Device->CreateShaderResourceView(inputTexture, &desc, srv.ReleaseAndGetAddressOf()));
+                }
+                m_d3d11Context->PSSetShaderResources(0, 1, srv.GetAddressOf());
+                ComPtr<ID3D11RenderTargetView> rtv;
+                {
+                    D3D11_RENDER_TARGET_VIEW_DESC desc = {};
+                    desc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+                    desc.Format = (DXGI_FORMAT)swapset.info.format;
+                    CHECK_HRCMD(
+                        m_d3d11Device->CreateRenderTargetView(swapchainTexture, &desc, rtv.ReleaseAndGetAddressOf()));
+                }
+                m_d3d11Context->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);
+                D3D11_VIEWPORT viewport = {};
+                viewport.TopLeftX = (float)region.rect.offset.x;
+                viewport.TopLeftY = (float)region.rect.offset.y;
+                viewport.Width = (float)region.rect.extent.width;
+                viewport.Height = (float)region.rect.extent.height;
+                viewport.MaxDepth = 1.f;
+                m_d3d11Context->RSSetViewports(1, &viewport);
+                m_d3d11Context->OMSetDepthStencilState(m_noDepthTest.Get(), 0xff);
+
+                m_d3d11Context->Draw(3, 0);
+
+                // Unbind all resources to avoid D3D validation errors.
+                {
+                    m_d3d11Context->VSSetShader(nullptr, nullptr, 0);
+                    m_d3d11Context->PSSetShader(nullptr, nullptr, 0);
+                    ID3D11Buffer* nullCbv[] = {nullptr};
+                    m_d3d11Context->PSSetConstantBuffers(0, 1, nullCbv);
+                    ID3D11ShaderResourceView* nullSrv[] = {nullptr};
+                    m_d3d11Context->PSSetShaderResources(0, 1, nullSrv);
+                    ID3D11RenderTargetView* nullRtv[] = {nullptr};
+                    m_d3d11Context->OMSetRenderTargets(1, nullRtv, nullptr);
+                }
+            } else {
+                // Simply copy.
+                TraceLoggingWriteTagged(local, "HmdDriver_ProcessFrameSwapchains_Copy");
+                D3D11_BOX box = {};
+                box.left = region.rect.offset.x;
+                box.top = region.rect.offset.y;
+                box.right = box.left + region.rect.extent.width;
+                box.bottom = box.top + region.rect.extent.height;
+                box.back = 1;
+                m_d3d11Context->CopySubresourceRegion(
+                    swapchainTexture, 0, region.rect.offset.x, region.rect.offset.y, 0, inputTexture, 0, &box);
+            }
+
+            TraceLoggingWriteStop(local, "HmdDriver_ProcessSwapchainRegion");
         }
 
         void InitializeSession() {
@@ -1557,18 +1566,12 @@ namespace {
 
             // Resources for CAS, y-flip and other post-processing.
             {
-                CHECK_HRCMD(m_d3d11Device->CreateComputeShader(
-                    k_SharpeningCS, sizeof(k_SharpeningCS), nullptr, m_sharpeningShader[0].ReleaseAndGetAddressOf()));
-                CHECK_HRCMD(m_d3d11Device->CreateComputeShader(k_SharpeningSrgbCS,
-                                                               sizeof(k_SharpeningSrgbCS),
-                                                               nullptr,
-                                                               m_sharpeningShader[1].ReleaseAndGetAddressOf()));
                 CHECK_HRCMD(m_d3d11Device->CreateVertexShader(k_FullscreenQuadVS,
                                                               sizeof(k_FullscreenQuadVS),
                                                               nullptr,
                                                               m_fullscreenQuadShader.ReleaseAndGetAddressOf()));
                 CHECK_HRCMD(m_d3d11Device->CreatePixelShader(
-                    k_SharpeningPS, sizeof(k_SharpeningPS), nullptr, m_sharpeningShaderAlt.ReleaseAndGetAddressOf()));
+                    k_SharpeningPS, sizeof(k_SharpeningPS), nullptr, m_sharpeningShader.ReleaseAndGetAddressOf()));
                 CHECK_HRCMD(m_d3d11Device->CreatePixelShader(
                     k_YFlipPS, sizeof(k_YFlipPS), nullptr, m_yFlipShader.ReleaseAndGetAddressOf()));
 
@@ -1739,28 +1742,6 @@ namespace {
             }
         }
 
-        struct TextureSwapset {
-            std::array<HANDLE, 3> handles;
-            std::optional<uint32_t> acquiredIndex;
-            uint32_t nextIndex = 0;
-            xr::SwapchainHandle swapchain;
-
-            XrSwapchainCreateInfo info;
-            uint32_t pid;
-
-            std::array<ComPtr<ID3D11Texture2D>, 3> textures;
-            std::array<ComPtr<ID3D11Texture2D>, 3> swapchainTextures;
-
-            uint32_t layerIndex = 0;
-            XrRect2Di layerRect = {};
-            bool doYFlip = false;
-        };
-
-        struct FrameLayer {
-            XrCompositionLayerProjectionView views[xr::StereoView::Count] = {
-                {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}, {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
-        };
-
         vr::TrackedDeviceIndex_t m_deviceIndex = vr::k_unTrackedDeviceIndexInvalid;
 
         vr::VRInputComponentHandle_t m_components[ComponentCount] = {};
@@ -1784,10 +1765,8 @@ namespace {
         LUID m_adapterLuid = {};
         ComPtr<ID3D11Device1> m_d3d11Device;
         ComPtr<ID3D11DeviceContext1> m_d3d11Context;
-        // [0] = linear, [1] = sRGB
-        ComPtr<ID3D11ComputeShader> m_sharpeningShader[2];
         ComPtr<ID3D11VertexShader> m_fullscreenQuadShader;
-        ComPtr<ID3D11PixelShader> m_sharpeningShaderAlt;
+        ComPtr<ID3D11PixelShader> m_sharpeningShader;
         ComPtr<ID3D11Buffer> m_shaderConstants;
         ComPtr<ID3D11PixelShader> m_yFlipShader;
         ComPtr<ID3D11DepthStencilState> m_noDepthTest;

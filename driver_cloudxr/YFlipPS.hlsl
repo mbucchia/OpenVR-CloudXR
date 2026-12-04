@@ -34,5 +34,5 @@ Texture2D sourceTexture : register(t0);
 float4 main(in float4 position : SV_POSITION, in float2 texcoord : TEXCOORD0) : SV_TARGET
 {
     uint2 xy = uint2(texcoord.x * extent.x, extent.y - texcoord.y * extent.y);
-    return sourceTexture.Load(int3(xy, 0));
+    return sourceTexture.Load(int3(topLeft + xy, 0));
 }
