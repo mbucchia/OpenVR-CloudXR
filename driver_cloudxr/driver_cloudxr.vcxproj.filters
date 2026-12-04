@@ -48,6 +48,9 @@
     <ClInclude Include="HandDriver.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="openvr_internal.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp">

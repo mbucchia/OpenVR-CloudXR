@@ -5,14 +5,6 @@
     "show_without_hmd": true,
     "values": [
       {
-        "name": "/settings/driver_cloudxr/allow_service_start",
-        "type": "bool"
-      },
-      {
-        "name": "/settings/driver_cloudxr/allow_fov_tangents",
-        "type": "bool"
-      },
-      {
         "name": "/settings/driver_cloudxr/use_windows_key",
         "control": "select",
         "label": "Use System/Windows Button",
@@ -69,6 +61,9 @@
       },
       {
         "name": "/settings/driver_cloudxr/horizontal_fov_tangent",
+        "requires_paths": {
+          "/driver_cloudxr/fov_tangents_supported": true
+        },
         "control": "slider",
         "type": "float",
         "label": "Horizontal FOV Tangent",
@@ -77,13 +72,13 @@
         "max": 1,
         "step": 0.01,
         "decimals": 2,
-        "requires_restart": true,
-        "requires": {
-          "/settings/driver_cloudxr/allow_fov_tangents": true
-        }
+        "requires_restart": true
       },
       {
         "name": "/settings/driver_cloudxr/vertical_fov_tangent",
+        "requires_paths": {
+          "/driver_cloudxr/fov_tangents_supported": true
+        },
         "control": "slider",
         "type": "float",
         "label": "Vertical FOV Tangent",
@@ -92,10 +87,7 @@
         "max": 1,
         "step": 0.01,
         "decimals": 2,
-        "requires_restart": true,
-        "requires": {
-          "/settings/driver_cloudxr/allow_fov_tangents": true
-        }
+        "requires_restart": true
       },
       {
         "name": "/settings/driver_cloudxr/sharpening",
@@ -109,15 +101,18 @@
       },
       {
         "name": "/settings/driver_cloudxr/start_cloudxr_service",
+        "requires_paths": {
+          "/driver_cloudxr/service_start_supported": true
+        },
         "control": "toggle",
         "label": "Start Built-in CloudXR Service",
-        "requires_restart": true,
-        "requires": {
-          "/settings/driver_cloudxr/allow_service_start": true
-        }
+        "requires_restart": true
       },
       {
         "name": "/settings/driver_cloudxr/cloudxr_profile",
+        "requires_paths": {
+          "/driver_cloudxr/service_start_supported": true
+        },
         "control": "select",
         "label": "CloudXR Device Profile",
         "type": "string",
@@ -133,22 +128,26 @@
         ],
         "requires_restart": true,
         "requires": {
-          "/settings/driver_cloudxr/allow_service_start": true,
           "/settings/driver_cloudxr/start_cloudxr_service": true
         }
       },
       {
         "name": "/settings/driver_cloudxr/cloudxr_audio_enable",
+        "requires_paths": {
+          "/driver_cloudxr/service_start_supported": true
+        },
         "control": "toggle",
         "label": "CloudXR Audio Streaming",
         "requires_restart": true,
         "requires": {
-          "/settings/driver_cloudxr/allow_service_start": true,
           "/settings/driver_cloudxr/start_cloudxr_service": true
         }
       },
       {
         "name": "/settings/driver_cloudxr/cloudxr_streaming_settings",
+        "requires_paths": {
+          "/driver_cloudxr/service_start_supported": true
+        },
         "control": "toggle",
         "label": "CloudXR Video Streaming Settings",
         "advanced_only": true,
@@ -156,12 +155,14 @@
         "off_label": "Automatic",
         "requires_restart": true,
         "requires": {
-          "/settings/driver_cloudxr/allow_service_start": true,
           "/settings/driver_cloudxr/start_cloudxr_service": true
         }
       },
       {
         "name": "/settings/driver_cloudxr/cloudxr_foveation_warped_width",
+        "requires_paths": {
+          "/driver_cloudxr/service_start_supported": true
+        },
         "control": "slider",
         "type": "int",
         "label": "CloudXR Streaming Resolution (Per Eye)",
@@ -171,49 +172,57 @@
         "step": 16,
         "requires_restart": true,
         "requires": {
-          "/settings/driver_cloudxr/allow_service_start": true,
           "/settings/driver_cloudxr/start_cloudxr_service": true,
           "/settings/driver_cloudxr/cloudxr_streaming_settings": true
         }
       },
       {
         "name": "/settings/driver_cloudxr/cloudxr_video_buffering",
+        "requires_paths": {
+          "/driver_cloudxr/service_start_supported": true
+        },
         "control": "toggle",
         "label": "CloudXR Video Buffering",
         "advanced_only": true,
         "requires_restart": true,
         "requires": {
-          "/settings/driver_cloudxr/allow_service_start": true,
           "/settings/driver_cloudxr/start_cloudxr_service": true,
           "/settings/driver_cloudxr/cloudxr_streaming_settings": true
         }
       },
       {
         "name": "/settings/driver_cloudxr/cloudxr_use_10_bits",
+        "requires_paths": {
+          "/driver_cloudxr/service_start_supported": true
+        },
         "control": "toggle",
         "label": "CloudXR 10-bit Streaming",
         "advanced_only": true,
         "requires_restart": true,
         "requires": {
-          "/settings/driver_cloudxr/allow_service_start": true,
           "/settings/driver_cloudxr/start_cloudxr_service": true,
           "/settings/driver_cloudxr/cloudxr_streaming_settings": true
         }
       },
       {
         "name": "/settings/driver_cloudxr/cloudxr_foveation_enable",
+        "requires_paths": {
+          "/driver_cloudxr/service_start_supported": true
+        },
         "control": "toggle",
         "label": "CloudXR Foveated Streaming",
         "advanced_only": true,
         "requires_restart": true,
         "requires": {
-          "/settings/driver_cloudxr/allow_service_start": true,
           "/settings/driver_cloudxr/start_cloudxr_service": true,
           "/settings/driver_cloudxr/cloudxr_streaming_settings": true
         }
       },
       {
         "name": "/settings/driver_cloudxr/cloudxr_foveation_inset",
+        "requires_paths": {
+          "/driver_cloudxr/service_start_supported": true
+        },
         "control": "slider",
         "type": "int",
         "label": "CloudXR Foveated Inset Size",
@@ -223,7 +232,6 @@
         "step": 1,
         "requires_restart": true,
         "requires": {
-          "/settings/driver_cloudxr/allow_service_start": true,
           "/settings/driver_cloudxr/start_cloudxr_service": true,
           "/settings/driver_cloudxr/cloudxr_streaming_settings": true,
           "/settings/driver_cloudxr/cloudxr_foveation_enable": true

@@ -93,7 +93,6 @@ namespace {
                 const auto root = std::filesystem::path(path).parent_path();
 
                 const bool isBundled = std::filesystem::exists(root.parent_path().parent_path() / "bundled");
-                vr::VRSettings()->SetBool("driver_cloudxr", "allow_service_start", !isBundled);
 
                 // Which OpenXR runtime to use?
                 std::wstring runtimeJson;
@@ -102,6 +101,9 @@ namespace {
                     vr::VRSettings()->GetString("driver_cloudxr", "openxr_runtime_json", buffer, sizeof(buffer));
                     runtimeJson = xr::utf8_to_wide(buffer);
                 }
+
+                // Only show the CloudXR service settings when using the built-in service (see the settings schema).
+                vr::VRPathsSetGlobalBool("/driver_cloudxr/service_start_supported", !isBundled && runtimeJson.empty());
 
                 std::filesystem::path runtimeDll;
                 if (runtimeJson.empty()) {
@@ -121,8 +123,6 @@ namespace {
                         }
                     }
                 } else {
-                    vr::VRSettings()->SetBool("driver_cloudxr", "allow_service_start", false);
-
                     // With override, find the full path to the desired OpenXR runtime.
                     wil::unique_hkey enumKey;
                     const LSTATUS status = RegOpenKeyEx(HKEY_LOCAL_MACHINE,

@@ -50,6 +50,7 @@ using Microsoft::WRL::ComPtr;
 #include <thread>
 
 #include <openvr_driver.h>
+#include "openvr_internal.h"
 
 #include <cxrServiceAPI.h>
 

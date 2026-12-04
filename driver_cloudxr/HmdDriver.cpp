@@ -83,8 +83,8 @@ namespace {
                     m_instance.Get(), m_system.Id, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, &properties));
                 m_isFovMutable = properties.fovMutable;
                 DriverLog(m_isFovMutable ? "Instance supports mutable FOV" : "Instance does not support mutable FOV");
-                // TODO: Implement a FOV tangent reprojection shader.
-                vr::VRSettings()->SetBool("driver_cloudxr", "allow_fov_tangents", m_isFovMutable);
+                // Only show the FOV tangent settings when supported (see the settings schema).
+                vr::VRPathsSetGlobalBool("/driver_cloudxr/fov_tangents_supported", m_isFovMutable);
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_Ctor");

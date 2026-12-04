@@ -164,6 +164,7 @@ echo const char* DriverCommitHash = "%commit%"; &gt;&gt; $(IntDir)\commit.h
     <ClInclude Include="ControllerDriver.h" />
     <ClInclude Include="HandDriver.h" />
     <ClInclude Include="HmdDriver.h" />
+    <ClInclude Include="openvr_internal.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="SharedMemory.h" />
