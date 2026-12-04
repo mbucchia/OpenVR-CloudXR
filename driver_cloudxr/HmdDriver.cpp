@@ -226,6 +226,31 @@ namespace {
                     container, "/eyetracking", &m_components[ComponentEyeGaze]);
             }
 
+            // Check for passthrough capability.
+            {
+                uint32_t count = 0;
+                CHECK_XRCMD(xrEnumerateEnvironmentBlendModes(
+                    m_instance.Get(), m_system.Id, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 0, &count, nullptr));
+
+                std::vector<XrEnvironmentBlendMode> environmentBlendModes(count);
+                CHECK_XRCMD(xrEnumerateEnvironmentBlendModes(m_instance.Get(),
+                                                             m_system.Id,
+                                                             XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+                                                             count,
+                                                             &count,
+                                                             environmentBlendModes.data()));
+
+                m_hasPassthrough = std::find(environmentBlendModes.begin(),
+                                             environmentBlendModes.end(),
+                                             XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND) != environmentBlendModes.end();
+
+                if (m_hasPassthrough) {
+                    DriverLog("Supports passthrough");
+                    vr::VRProperties()->SetBoolProperty(
+                        container, vr::Prop_Hmd_SupportsAlphaBlendPassthrough_Bool, true);
+                }
+            }
+
             // clang-format off
             vr::VRProperties()->SetStringProperty(container, vr::Prop_NamedIconPathDeviceOff_String, "{cloudxr}/icons/cxr_off.png");
             vr::VRProperties()->SetStringProperty(container, vr::Prop_NamedIconPathDeviceSearching_String, "{cloudxr}/icons/cxr_searching.png");
@@ -693,13 +718,24 @@ namespace {
                         }};
                 }
 
+                // Alpha-blending flags.
+                if (m_hasPassthrough) {
+                    if (perEye[eye].unFlags & vr::VRDriverDirectModeLayerFlag_AlphaBlendPassthrough) {
+                        layer.layerFlags |= XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+                    }
+                    if (perEye[eye].unFlags & vr::VRDriverDirectModeLayerFlag_UnpremultipliedAlpha) {
+                        layer.layerFlags |= XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;
+                    }
+                }
+
                 goodViewsCount++;
                 TraceLoggingWriteTagged(local,
                                         "HmdDriver_SubmitLayer",
                                         TLArg(eye == vr::Eye_Left ? "Left" : "Right", "Eye"),
                                         TLArg(xr::ToString(layer.views[eye].pose).c_str(), "Pose"),
                                         TLArg(xr::ToString(layer.views[eye].fov).c_str(), "Fov"),
-                                        TLArg(xr::ToString(layer.views[eye].subImage.imageRect).c_str(), "ImageRect"));
+                                        TLArg(xr::ToString(layer.views[eye].subImage.imageRect).c_str(), "ImageRect"),
+                                        TLArg(layer.layerFlags, "LayerFlags"));
             }
 
             if (goodViewsCount == xr::StereoView::Count) {
@@ -766,7 +802,11 @@ namespace {
             // Submit the current frame.
             XrFrameEndInfo frameInfo = {XR_TYPE_FRAME_END_INFO};
             frameInfo.displayTime = m_frameState.predictedDisplayTime;
-            frameInfo.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+            frameInfo.environmentBlendMode =
+                (m_hasPassthrough && !m_frameLayers.empty() &&
+                 (m_frameLayers[0].layerFlags & XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT))
+                    ? XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND
+                    : XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
             std::vector<XrCompositionLayerProjection> projections;
             projections.resize(m_frameLayers.size(), {XR_TYPE_COMPOSITION_LAYER_PROJECTION});
             std::vector<XrCompositionLayerBaseHeader*> layers;
@@ -775,7 +815,10 @@ namespace {
                 auto& projection = projections[layerIndex];
                 projection.views = m_frameLayers[layerIndex].views;
                 projection.viewCount = xr::StereoView::Count;
-                projection.layerFlags = layerIndex > 0 ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT : 0;
+                projection.layerFlags = m_frameLayers[layerIndex].layerFlags;
+                if (layerIndex > 0) {
+                    projection.layerFlags |= XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+                }
                 projection.space = m_referenceSpace.Get();
                 layers.push_back((XrCompositionLayerBaseHeader*)&projection);
             }
@@ -1748,6 +1791,7 @@ namespace {
         struct FrameLayer {
             XrCompositionLayerProjectionView views[xr::StereoView::Count] = {
                 {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}, {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
+            XrCompositionLayerFlags layerFlags = 0;
         };
 
         vr::TrackedDeviceIndex_t m_deviceIndex = vr::k_unTrackedDeviceIndexInvalid;
@@ -1756,6 +1800,7 @@ namespace {
 
         bool m_hasEyeTracking = false;
         bool m_hasHandTracking = false;
+        bool m_hasPassthrough = false;
         bool m_isFovMutable = false;
         bool m_hasStageSpace = false;
         uint32_t m_renderTargetWidth = 0;
