@@ -472,7 +472,7 @@ namespace {
                 uint32_t count = 0;
                 CHECK_XRCMD(xrEnumerateSwapchainImages(swapset->swapchain.Get(), 0, &count, nullptr));
 
-                std::vector<XrSwapchainImageD3D11KHR> images(3, {XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR});
+                std::vector<XrSwapchainImageD3D11KHR> images(count, {XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR});
                 CHECK_XRCMD(xrEnumerateSwapchainImages(swapset->swapchain.Get(),
                                                        count,
                                                        &count,
@@ -495,10 +495,12 @@ namespace {
                                         TLArg(desc.CPUAccessFlags, "CPUAccessFlags"),
                                         TLArg(desc.MiscFlags, "MiscFlags"));
 
-                uint32_t index = 0;
                 for (const auto& image : images) {
-                    swapset->swapchainTextures[index] = image.texture;
+                    swapset->swapchainTextures.push_back(image.texture);
+                }
 
+                // The OpenVR swap texture set always has 3 textures.
+                for (uint32_t index = 0; index < 3; index++) {
                     if (!index) {
                         // Create a shareable copy of the texture.
                         desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
@@ -519,7 +521,7 @@ namespace {
                     CHECK_HRCMD(resource->GetSharedHandle(&handle));
                     TraceLoggingWriteTagged(local, "HmdDriver_CreateSwapTextureSet_Texture", TLPArg(handle, "Handle"));
                     swapset->handles[index] = handle;
-                    pOutSwapTextureSet->rSharedTextureHandles[index++] = (vr::SharedTextureHandle_t)handle;
+                    pOutSwapTextureSet->rSharedTextureHandles[index] = (vr::SharedTextureHandle_t)handle;
                 }
 
                 // Acquire the first image.
@@ -529,9 +531,7 @@ namespace {
                 // TODO: If depth swapchain, we don't actually need to allocate the OpenXR swapchain.
                 // Here we (lazily) destroy them after.
                 if (isDepth) {
-                    swapset->swapchainTextures[0].Reset();
-                    swapset->swapchainTextures[1].Reset();
-                    swapset->swapchainTextures[2].Reset();
+                    swapset->swapchainTextures.clear();
                     swapset->swapchain.Reset();
                 }
             }
@@ -1293,7 +1293,7 @@ namespace {
             uint32_t pid;
 
             std::array<ComPtr<ID3D11Texture2D>, 3> textures;
-            std::array<ComPtr<ID3D11Texture2D>, 3> swapchainTextures;
+            std::vector<ComPtr<ID3D11Texture2D>> swapchainTextures;
 
             uint32_t layerIndex = 0;
             std::array<std::optional<LayerRegion>, xr::StereoView::Count> regions;
@@ -1329,7 +1329,7 @@ namespace {
                     CHECK_XRCMD(xrWaitSwapchainImage(swapset.swapchain.Get(), &waitInfo));
 
                     ID3D11Texture2D* inputTexture = swapset.textures[*swapset.acquiredIndex].Get();
-                    ID3D11Texture2D* swapchainTexture = swapset.swapchainTextures[*swapset.acquiredIndex].Get();
+                    ID3D11Texture2D* swapchainTexture = swapset.swapchainTextures[acquiredIndex].Get();
 
                     const auto IsSameRegion = [](const LayerRegion& a, const LayerRegion& b) {
                         return a.rect.offset.x == b.rect.offset.x && a.rect.offset.y == b.rect.offset.y &&
