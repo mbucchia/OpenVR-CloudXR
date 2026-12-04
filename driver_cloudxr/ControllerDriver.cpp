@@ -182,7 +182,7 @@ namespace {
             const MotionControllerPersonality personalityIndex = (MotionControllerPersonality)std::clamp(
                 vr::VRSettings()->GetInt32("driver_cloudxr", "motion_controllers_personality"),
                 0,
-                (int32_t)MotionControllerPersonalityCount);
+                (int32_t)MotionControllerPersonalityCount - 1);
             const auto& personality = k_MotionControllerPersonality[personalityIndex];
 
             vr::VRProperties()->SetInt32Property(container, vr::Prop_ControllerRoleHint_Int32, m_role);
@@ -732,7 +732,7 @@ namespace {
                     emulatedMenuClickState = emulatedMenuClickState || (thumbstickClickState && state.currentState);
 
                     vr::VRDriverInput()->UpdateBooleanComponent(
-                        m_components[ComponentMenu], emulatedMenuClickState, 0.0);
+                        m_components[ComponentMenu], m_useSystemButton && emulatedMenuClickState, 0.0);
                 }
                 updateButton(ComponentButton1);
                 updateButton(ComponentButton1Touch);

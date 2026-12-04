@@ -38,19 +38,28 @@
 static shared::SharedMemory* g_sharedMemory = nullptr;
 
 LRESULT __stdcall CallbackProc(int nCode, WPARAM wParam, LPARAM lParam) {
+    // Holding a key down repeats WM_KEYDOWN: only act on the first one, until the key is released. Otherwise holding
+    // the key toggles the dashboard over and over.
+    static bool isWinKeyDown[2] = {};
+
     PKBDLLHOOKSTRUCT key = (PKBDLLHOOKSTRUCT)lParam;
-    if (wParam == WM_KEYDOWN && nCode == HC_ACTION) {
+    if (nCode == HC_ACTION) {
         switch (key->vkCode) {
         case VK_LWIN:
         case VK_RWIN:
-            if (!vr::VROverlay()->IsDashboardVisible()) {
-                if (g_sharedMemory->allowOpenDashboard) {
-                    vr::VROverlay()->ShowDashboard("system.desktop.1");
+            {
+                bool& isDown = isWinKeyDown[key->vkCode == VK_LWIN ? 0 : 1];
+                if (wParam == WM_KEYDOWN && !isDown) {
+                    isDown = true;
+                    if ((!vr::VROverlay()->IsDashboardVisible() && g_sharedMemory->allowOpenDashboard) ||
+                        vr::VROverlay()->IsDashboardVisible()) {
+                        g_sharedMemory->sendClickEvent = 1;
+                    }
+                } else if (wParam == WM_KEYUP || wParam == WM_SYSKEYUP) {
+                    isDown = false;
                 }
-            } else {
-                g_sharedMemory->sendClickEvent = 1;
+                break;
             }
-            break;
         }
     }
 
