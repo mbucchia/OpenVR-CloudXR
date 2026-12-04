@@ -38,10 +38,6 @@ On its own, the OpenVR-CloudXR driver cannot be used.
 Instead, OpenVR-CloudXR is meant to enable developers to build on top of CloudXR solutions while preserving the ability
 to offer SteamVR support.
 
-===> ___OpenVR-CloudXR driver is now available in [KRVR](https://krvr.app/) for Apple Vision Pro!___ <===
-
-Head to https://krvr.app/ for full instructions.
-
 ## For CloudXR developers
 
 ### Building OpenVR-CloudXR

@@ -81,5 +81,3 @@ extern PFN_xrGetInstanceProcAddr xrGetInstanceProcAddr;
 #include <SampleShared/XrSystemContext.h>
 
 #include <cJSON.h>
-
-#include <krvr/OpaqueChannel.h>
