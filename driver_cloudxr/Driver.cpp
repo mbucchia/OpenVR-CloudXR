@@ -490,6 +490,7 @@ namespace {
             nv_cxr_service_stop(m_service);
             nv_cxr_service_join(m_service);
             nv_cxr_service_destroy(m_service);
+            m_service = nullptr;
 
             TraceLoggingWriteStop(local, "Driver_StopCloudXrService");
         }
