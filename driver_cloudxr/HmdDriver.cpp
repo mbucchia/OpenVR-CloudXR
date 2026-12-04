@@ -1540,6 +1540,9 @@ namespace {
             XrGraphicsRequirementsD3D11KHR graphicsRequirements = {XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR};
             CHECK_XRCMD(xrGetD3D11GraphicsRequirementsKHR(m_instance.Get(), m_system.Id, &graphicsRequirements));
 
+            // Report this adapter to SteamVR (see Activate()), so the compositor renders on the same GPU as CloudXR.
+            m_adapterLuid = graphicsRequirements.adapterLuid;
+
             const D3D_FEATURE_LEVEL featureLevel = graphicsRequirements.minFeatureLevel;
             ComPtr<ID3D11Device> device;
             ComPtr<ID3D11DeviceContext> context;
