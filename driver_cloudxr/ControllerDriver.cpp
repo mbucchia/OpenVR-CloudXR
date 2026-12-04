@@ -549,7 +549,7 @@ namespace {
                 vibration.amplitude = std::clamp(data.fAmplitude, 0.f, 1.f);
                 vibration.frequency = data.fFrequency > 0 ? data.fFrequency : XR_FREQUENCY_UNSPECIFIED;
                 vibration.duration =
-                    std::max((XrDuration)(data.fDurationSeconds / 1e9f), (XrDuration)XR_MIN_HAPTIC_DURATION);
+                    std::max((XrDuration)(data.fDurationSeconds * 1e9f), (XrDuration)XR_MIN_HAPTIC_DURATION);
                 CHECK_XRCMD(xrApplyHapticFeedback(m_session.Get(), &info, (XrHapticBaseHeader*)&vibration));
             }
 
