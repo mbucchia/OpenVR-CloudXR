@@ -1,0 +1,8 @@
+{
+  "en_US": "{cloudxr}/localization/localization_en_us.json",
+  "fr_FR": "{cloudxr}/localization/localization_fr_FR.json",
+  "de_DE": "{cloudxr}/localization/localization_de_DE.json",
+  "es_ES": "{cloudxr}/localization/localization_es_ES.json",
+  "ja_JP": "{cloudxr}/localization/localization_ja_JP.json",
+  "zh_CN": "{cloudxr}/localization/localization_zh_CN.json"
+}

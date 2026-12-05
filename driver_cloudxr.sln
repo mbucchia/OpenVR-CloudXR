@@ -15,6 +15,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Base", "Base", "{02EA681E-C
 		base\driver.vrdrivermanifest = base\driver.vrdrivermanifest
 		base\Register-Driver.bat = base\Register-Driver.bat
 		base\resources\settings\settingsschema.vrsettings = base\resources\settings\settingsschema.vrsettings
+		base\resources\localization\localization_en_us.json = base\resources\localization\localization_en_us.json
 		base\Start-SteamVR.bat = base\Start-SteamVR.bat
 		base\THIRD_PARTY = base\THIRD_PARTY
 		base\Unregister-Driver.bat = base\Unregister-Driver.bat

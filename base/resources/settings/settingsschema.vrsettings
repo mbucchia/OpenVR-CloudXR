@@ -1,46 +1,46 @@
 [
   {
-    "title": "CloudXR",
+    "title": "#{cloudxr}Settings_Title",
     "controller": "cloudxr_settings",
     "show_without_hmd": true,
     "values": [
       {
         "name": "/settings/driver_cloudxr/use_windows_key",
         "control": "select",
-        "label": "Use System/Windows Button",
+        "label": "#{cloudxr}Setting_use_windows_key",
         "type": "int",
         "options": [
           {
             "value": 0,
-            "label": "None"
+            "label": "#{cloudxr}Setting_use_windows_key_Option0"
           },
           {
             "value": 1,
-            "label": "Controllers Only"
+            "label": "#{cloudxr}Setting_use_windows_key_Option1"
           },
           {
             "value": 2,
-            "label": "Keyboard Only"
+            "label": "#{cloudxr}Setting_use_windows_key_Option2"
           },
           {
             "value": 3,
-            "label": "Both"
+            "label": "#{cloudxr}Setting_use_windows_key_Option3"
           }
         ]
       },
       {
         "name": "/settings/driver_cloudxr/motion_controllers_personality",
         "control": "select",
-        "label": "Motion Controllers Personality",
+        "label": "#{cloudxr}Setting_motion_controllers_personality",
         "type": "int",
         "options": [
           {
             "value": 0,
-            "label": "PlayStation VR2 Sense"
+            "label": "#{cloudxr}Setting_motion_controllers_personality_Option0"
           },
           {
             "value": 1,
-            "label": "Oculus Touch"
+            "label": "#{cloudxr}Setting_motion_controllers_personality_Option1"
           }
         ],
         "requires_restart": true
@@ -48,13 +48,13 @@
       {
         "name": "/settings/driver_cloudxr/enable_hand_tracking",
         "control": "toggle",
-        "label": "Enable Hand Tracking (When Supported)",
+        "label": "#{cloudxr}Setting_enable_hand_tracking",
         "requires_restart": true
       },
       {
         "name": "/settings/driver_cloudxr/enable_tap_palm",
         "control": "toggle",
-        "label": "Tap Palm of Hand For Dashboard",
+        "label": "#{cloudxr}Setting_enable_tap_palm",
         "requires": {
           "/settings/driver_cloudxr/enable_hand_tracking": true
         }
@@ -66,7 +66,7 @@
         },
         "control": "slider",
         "type": "float",
-        "label": "Horizontal FOV Tangent",
+        "label": "#{cloudxr}Setting_horizontal_fov_tangent",
         "advanced_only": true,
         "min": 0.4,
         "max": 1,
@@ -81,7 +81,7 @@
         },
         "control": "slider",
         "type": "float",
-        "label": "Vertical FOV Tangent",
+        "label": "#{cloudxr}Setting_vertical_fov_tangent",
         "advanced_only": true,
         "min": 0.4,
         "max": 1,
@@ -93,7 +93,7 @@
         "name": "/settings/driver_cloudxr/sharpening",
         "control": "slider",
         "type": "float",
-        "label": "Sharpening",
+        "label": "#{cloudxr}Setting_sharpening",
         "min": 0,
         "max": 1,
         "step": 0.05,
@@ -105,7 +105,7 @@
           "/driver_cloudxr/service_start_supported": true
         },
         "control": "toggle",
-        "label": "Start Built-in CloudXR Service",
+        "label": "#{cloudxr}Setting_start_cloudxr_service",
         "requires_restart": true
       },
       {
@@ -114,16 +114,16 @@
           "/driver_cloudxr/service_start_supported": true
         },
         "control": "select",
-        "label": "CloudXR Device Profile",
+        "label": "#{cloudxr}Setting_cloudxr_profile",
         "type": "string",
         "options": [
           {
             "value": "auto-native",
-            "label": "Auto-Native"
+            "label": "#{cloudxr}Setting_cloudxr_profile_Option_auto-native"
           },
           {
             "value": "auto-webrtc",
-            "label": "Auto-WebRTC"
+            "label": "#{cloudxr}Setting_cloudxr_profile_Option_auto-webrtc"
           }
         ],
         "requires_restart": true,
@@ -137,7 +137,7 @@
           "/driver_cloudxr/service_start_supported": true
         },
         "control": "toggle",
-        "label": "CloudXR Audio Streaming",
+        "label": "#{cloudxr}Setting_cloudxr_audio_enable",
         "requires_restart": true,
         "requires": {
           "/settings/driver_cloudxr/start_cloudxr_service": true
@@ -149,10 +149,10 @@
           "/driver_cloudxr/service_start_supported": true
         },
         "control": "toggle",
-        "label": "CloudXR Video Streaming Settings",
+        "label": "#{cloudxr}Setting_cloudxr_streaming_settings",
         "advanced_only": true,
-        "on_label": "Custom",
-        "off_label": "Automatic",
+        "on_label": "#{cloudxr}Setting_cloudxr_streaming_settings_On",
+        "off_label": "#{cloudxr}Setting_cloudxr_streaming_settings_Off",
         "requires_restart": true,
         "requires": {
           "/settings/driver_cloudxr/start_cloudxr_service": true
@@ -165,7 +165,7 @@
         },
         "control": "slider",
         "type": "int",
-        "label": "CloudXR Streaming Resolution (Per Eye)",
+        "label": "#{cloudxr}Setting_cloudxr_foveation_warped_width",
         "advanced_only": true,
         "min": 1280,
         "max": 2048,
@@ -182,7 +182,7 @@
           "/driver_cloudxr/service_start_supported": true
         },
         "control": "toggle",
-        "label": "CloudXR Video Buffering",
+        "label": "#{cloudxr}Setting_cloudxr_video_buffering",
         "advanced_only": true,
         "requires_restart": true,
         "requires": {
@@ -196,7 +196,7 @@
           "/driver_cloudxr/service_start_supported": true
         },
         "control": "toggle",
-        "label": "CloudXR 10-bit Streaming",
+        "label": "#{cloudxr}Setting_cloudxr_use_10_bits",
         "advanced_only": true,
         "requires_restart": true,
         "requires": {
@@ -210,7 +210,7 @@
           "/driver_cloudxr/service_start_supported": true
         },
         "control": "toggle",
-        "label": "CloudXR Foveated Streaming",
+        "label": "#{cloudxr}Setting_cloudxr_foveation_enable",
         "advanced_only": true,
         "requires_restart": true,
         "requires": {
@@ -225,7 +225,7 @@
         },
         "control": "slider",
         "type": "int",
-        "label": "CloudXR Foveated Inset Size",
+        "label": "#{cloudxr}Setting_cloudxr_foveation_inset",
         "advanced_only": true,
         "min": 10,
         "max": 90,
@@ -241,7 +241,7 @@
         "name": "/settings/driver_cloudxr/head_prediction_blend",
         "control": "slider",
         "type": "float",
-        "label": "Head Tracking Prediction Blend",
+        "label": "#{cloudxr}Setting_head_prediction_blend",
         "advanced_only": true,
         "min": 0,
         "max": 1,
@@ -252,7 +252,7 @@
         "name": "/settings/driver_cloudxr/controller_prediction_blend",
         "control": "slider",
         "type": "float",
-        "label": "Motion Controller Tracking Prediction Blend",
+        "label": "#{cloudxr}Setting_controller_prediction_blend",
         "advanced_only": true,
         "min": 0,
         "max": 1,
@@ -267,7 +267,7 @@
         "name": "/settings/driver_cloudxr/running_start",
         "control": "slider",
         "type": "float",
-        "label": "Running Start",
+        "label": "#{cloudxr}Setting_running_start",
         "advanced_only": true,
         "min": 0,
         "max": 1,
