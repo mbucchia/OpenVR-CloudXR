@@ -282,8 +282,8 @@ namespace {
                             CHECK_XRCMD(xrGetVisibilityMaskKHR(
                                 m_session.Get(), XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, eye, type, &mask));
 
-                            // OpenXR gives the vertices on the z=-1 plane of the view (tangent space, Y up), while OpenVR
-                            // expects texture coordinates (0..1, top-left origin, Y down).
+                            // OpenXR gives the vertices on the z=-1 plane of the view (tangent space, Y up), while
+                            // OpenVR expects texture coordinates (0..1, top-left origin, Y down).
                             const XrFovf& fov = m_cachedEyeFov[eye];
                             const float left = tan(fov.angleLeft);
                             const float right = tan(fov.angleRight);
@@ -1029,13 +1029,33 @@ namespace {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_RunFrame", TLArg(m_deviceIndex, "ObjectId"));
 
-            // Pump all events. We do nothing with them at this time.
+            // Pump all events.
             {
                 bool requestExit = false;
                 XrResult result;
-                XrEventDataBuffer buffer = {XR_TYPE_EVENT_DATA_BUFFER};
-                while ((result = xrPollEvent(m_instance.Get(), &buffer)) == XR_SUCCESS) {
-                    requestExit = requestExit || buffer.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING;
+                while (true) {
+                    // The buffer must be reset before each call.
+                    XrEventDataBuffer buffer = {XR_TYPE_EVENT_DATA_BUFFER};
+                    result = xrPollEvent(m_instance.Get(), &buffer);
+                    if (result != XR_SUCCESS) {
+                        break;
+                    }
+
+                    switch (buffer.type) {
+                    case XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING:
+                        requestExit = true;
+                        break;
+
+                    case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED:
+                        {
+                            const auto& eventData = *reinterpret_cast<const XrEventDataSessionStateChanged*>(&buffer);
+                            TraceLoggingWriteTagged(local,
+                                                    "HmdDriver_RunFrame_SessionStateChanged",
+                                                    TLArg(xr::ToCString(eventData.state), "SessionState"));
+                            OnSessionStateChanged(eventData.state);
+                            break;
+                        }
+                    }
                 }
 
                 // Detect loss of CloudXR instance (eg: client disconnected).
@@ -1369,6 +1389,23 @@ namespace {
             vr::VREvent_Reserved_t event = {0, 0};
             vr::VRServerDriverHost()->VendorSpecificEvent(
                 m_deviceIndex, vr::VREvent_DriverRequestedQuit, (vr::VREvent_Data_t&)event, 0);
+        }
+
+        void OnSessionStateChanged(XrSessionState state) {
+            if (state == XR_SESSION_STATE_FOCUSED) {
+                m_wasSessionFocused = true;
+            }
+
+            const bool requestPause = m_wasSessionFocused && state != XR_SESSION_STATE_FOCUSED;
+            if (requestPause != m_isApplicationPauseRequested) {
+                DriverLog(requestPause ? "Session lost focus: requesting applications to pause"
+                                       : "Session regained focus: requesting applications to resume");
+                const vr::PropertyContainerHandle_t container =
+                    vr::VRProperties()->TrackedDeviceToPropertyContainer(m_deviceIndex);
+                vr::VRProperties()->SetBoolProperty(
+                    container, vr::Prop_DriverRequestsApplicationPause_Bool, requestPause);
+                m_isApplicationPauseRequested = requestPause;
+            }
         }
 
         void ProcessFrameSwapchains() {
@@ -1875,6 +1912,8 @@ namespace {
         std::chrono::steady_clock::time_point m_clientProcessStartTime = {};
 
         bool m_isFirstFrame = true;
+        bool m_wasSessionFocused = false;
+        bool m_isApplicationPauseRequested = false;
 
         static constexpr uint32_t k_numGpuTimers = 3;
         std::unique_ptr<D3D11GpuTimer> m_gpuTimerCopy[k_numGpuTimers];
