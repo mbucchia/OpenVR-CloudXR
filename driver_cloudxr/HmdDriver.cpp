@@ -942,6 +942,8 @@ namespace {
                 }
             }
 
+            // CAS at 0 still sharpens, so it is only turned off with the toggle.
+            m_sharpeningEnabled = vr::VRSettings()->GetBool("driver_cloudxr", "sharpening_enabled");
             m_sharpening = std::clamp(vr::VRSettings()->GetFloat("driver_cloudxr", "sharpening"), 0.f, 1.f);
 
             TraceLoggingWriteStop(local, "HmdDriver_PostPresent");
@@ -1381,7 +1383,7 @@ namespace {
                                    TLArg(region.rect.extent.height, "Height"),
                                    TLArg(region.doYFlip, "YFlip"));
 
-            if (swapset.layerIndex == 0 && m_sharpening > 0) {
+            if (swapset.layerIndex == 0 && m_sharpeningEnabled) {
                 // Setup common resources for sharpening.
                 ShaderConstants constants = {};
                 constants.topLeft = region.rect.offset;
@@ -1793,6 +1795,7 @@ namespace {
 
         XrFrameState m_frameState = {XR_TYPE_FRAME_STATE};
         XrFovf m_cachedEyeFov[xr::StereoView::Count] = {};
+        bool m_sharpeningEnabled = false;
         float m_sharpening = 0.f;
 
         std::shared_mutex m_swapsetsMutex;
