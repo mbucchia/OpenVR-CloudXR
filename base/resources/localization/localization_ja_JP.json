@@ -44,7 +44,7 @@
   "Setting_motion_controllers_personality": "モーションコントローラーの種類",
   "Setting_motion_controllers_personality_Option0": "PlayStation VR2 Sense",
   "Setting_motion_controllers_personality_Option1": "Oculus Touch",
-  "Setting_enable_hand_tracking": "ハンドトラッキングを有効化 (対応時)",
+  "Setting_enable_hand_tracking": "ハンドトラッキングを有効化",
   "Setting_enable_tap_palm": "手のひらをタップしてダッシュボードを開く",
   "Setting_horizontal_fov_tangent": "水平 FOV タンジェント",
   "Setting_vertical_fov_tangent": "垂直 FOV タンジェント",

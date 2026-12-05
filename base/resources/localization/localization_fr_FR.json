@@ -44,7 +44,7 @@
   "Setting_motion_controllers_personality": "Type de manettes de mouvement",
   "Setting_motion_controllers_personality_Option0": "PlayStation VR2 Sense",
   "Setting_motion_controllers_personality_Option1": "Oculus Touch",
-  "Setting_enable_hand_tracking": "Activer le suivi des mains (si pris en charge)",
+  "Setting_enable_hand_tracking": "Activer le suivi des mains",
   "Setting_enable_tap_palm": "Toucher la paume de la main pour le tableau de bord",
   "Setting_horizontal_fov_tangent": "Tangente du FOV horizontal",
   "Setting_vertical_fov_tangent": "Tangente du FOV vertical",

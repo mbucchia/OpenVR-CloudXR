@@ -71,6 +71,9 @@ namespace {
             m_hasHandTracking = m_system.HandTrackingProperties.supportsHandTracking;
             DriverLog(m_hasHandTracking ? "Instance supports hand tracking"
                                         : "Instance does not support hand tracking");
+            // Only show the hand tracking settings when supported (see the settings schema).
+            vr::VRPathsSetGlobalBool("/driver_cloudxr/hand_tracking_supported",
+                                     m_extensions.SupportsHandJointTracking && m_hasHandTracking);
             DriverLog(m_extensions.SupportsHandInteraction ? "Instance supports hand interaction profile"
                                                            : "Instance does not hand interaction profile");
             DriverLog(m_extensions.SupportsVisibilityMask ? "Instance supports visibility mask"

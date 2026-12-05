@@ -155,12 +155,18 @@
       },
       {
         "name": "/settings/driver_cloudxr/enable_hand_tracking",
+        "requires_paths": {
+          "/driver_cloudxr/hand_tracking_supported": true
+        },
         "control": "toggle",
         "label": "#{cloudxr}Setting_enable_hand_tracking",
         "requires_restart": true
       },
       {
         "name": "/settings/driver_cloudxr/enable_tap_palm",
+        "requires_paths": {
+          "/driver_cloudxr/hand_tracking_supported": true
+        },
         "control": "toggle",
         "label": "#{cloudxr}Setting_enable_tap_palm",
         "requires": {

@@ -44,7 +44,7 @@
   "Setting_motion_controllers_personality": "Tipo de mandos de movimiento",
   "Setting_motion_controllers_personality_Option0": "PlayStation VR2 Sense",
   "Setting_motion_controllers_personality_Option1": "Oculus Touch",
-  "Setting_enable_hand_tracking": "Activar el seguimiento de manos (si es compatible)",
+  "Setting_enable_hand_tracking": "Activar el seguimiento de manos",
   "Setting_enable_tap_palm": "Tocar la palma de la mano para abrir el panel",
   "Setting_horizontal_fov_tangent": "Tangente del FOV horizontal",
   "Setting_vertical_fov_tangent": "Tangente del FOV vertical",
