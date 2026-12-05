@@ -103,7 +103,7 @@ namespace {
             TraceLoggingWriteStop(local, "HandDriver_Dtor");
         }
 
-        vr::EVRInitError Activate(uint32_t unObjectId) override {
+        vr::EVRInitError Activate(uint32_t unObjectId) override try {
             TraceLocalActivity(local);
             const bool isLeft = m_role == vr::TrackedControllerRole_LeftHand;
             TraceLoggingWriteStart(
@@ -188,6 +188,9 @@ namespace {
             TraceLoggingWriteStop(local, "HandDriver_Activate");
 
             return vr::VRInitError_None;
+        } catch (const std::exception& ex) {
+            DriverLog("Failed to activate the hand tracking device: %s", ex.what());
+            return vr::VRInitError_Driver_Failed;
         }
 
         void Deactivate() override {

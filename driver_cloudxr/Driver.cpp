@@ -329,7 +329,7 @@ namespace {
             return vr::k_InterfaceVersions;
         }
 
-        void RunFrame() override {
+        void RunFrame() override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "Driver_RunFrame");
 
@@ -376,6 +376,12 @@ namespace {
             }
 
             TraceLoggingWriteStop(local, "Driver_RunFrame");
+        } catch (const std::exception& ex) {
+            static uint32_t errorCount = 0;
+            if (errorCount < 20) {
+                DriverLog("Error in RunFrame: %s", ex.what());
+                errorCount++;
+            }
         };
 
         bool ShouldBlockStandbyMode() override {

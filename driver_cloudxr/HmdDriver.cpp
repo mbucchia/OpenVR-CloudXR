@@ -98,7 +98,7 @@ namespace {
             TraceLoggingWriteStop(local, "HmdDriver_Dtor");
         }
 
-        vr::EVRInitError Activate(uint32_t unObjectId) override {
+        vr::EVRInitError Activate(uint32_t unObjectId) override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_Activate", TLArg(unObjectId, "ObjectId"));
 
@@ -210,7 +210,13 @@ namespace {
             {
                 DriverLog("Waiting for OpenXR session to become ready...");
                 bool sessionReady = false;
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(120);
                 while (!sessionReady) {
+                    if (std::chrono::steady_clock::now() > deadline) {
+                        // eg: the CloudXR client disconnected. Activate() fails instead of hanging vrserver.
+                        throw std::runtime_error("Timed out waiting for the OpenXR session to become ready");
+                    }
+
                     XrEventDataBuffer buffer = {XR_TYPE_EVENT_DATA_BUFFER};
                     if (xrPollEvent(m_instance.Get(), &buffer) == XR_SUCCESS) {
                         switch (buffer.type) {
@@ -316,6 +322,9 @@ namespace {
             TraceLoggingWriteStop(local, "HmdDriver_Activate");
 
             return vr::VRInitError_None;
+        } catch (const std::exception& ex) {
+            DriverLog("Failed to activate the headset: %s", ex.what());
+            return vr::VRInitError_Driver_Failed;
         }
 
         void Deactivate() override {
@@ -344,7 +353,7 @@ namespace {
             TraceLoggingWriteStop(local, "HmdDriver_EnterStandby");
         }
 
-        void LeaveStandby() override {
+        void LeaveStandby() override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_LeaveStandby", TLArg(m_deviceIndex, "ObjectId"));
 
@@ -357,6 +366,8 @@ namespace {
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_LeaveStandby");
+        } catch (const std::exception& ex) {
+            OnEntryPointError("LeaveStandby", ex);
         }
 
         void* GetComponent(const char* pchComponentNameAndVersion) override {
@@ -449,7 +460,7 @@ namespace {
 
         void CreateSwapTextureSet(uint32_t unPid,
                                   const SwapTextureSetDesc_t* pSwapTextureSetDesc,
-                                  SwapTextureSet_t* pOutSwapTextureSet) override {
+                                  SwapTextureSet_t* pOutSwapTextureSet) override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local,
                                    "HmdDriver_CreateSwapTextureSet",
@@ -555,9 +566,11 @@ namespace {
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_CreateSwapTextureSet");
+        } catch (const std::exception& ex) {
+            OnEntryPointError("CreateSwapTextureSet", ex);
         }
 
-        void DestroySwapTextureSet(vr::SharedTextureHandle_t sharedTextureHandle) override {
+        void DestroySwapTextureSet(vr::SharedTextureHandle_t sharedTextureHandle) override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local,
                                    "HmdDriver_DestroySwapTextureSet",
@@ -575,9 +588,11 @@ namespace {
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_DestroySwapTextureSet", TLArg(m_deviceIndex, "ObjectId"));
+        } catch (const std::exception& ex) {
+            OnEntryPointError("DestroySwapTextureSet", ex);
         }
 
-        void DestroyAllSwapTextureSets(uint32_t unPid) override {
+        void DestroyAllSwapTextureSets(uint32_t unPid) override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(
                 local, "HmdDriver_DestroyAllSwapTextureSets", TLArg(m_deviceIndex, "ObjectId"), TLArg(unPid, "Pid"));
@@ -592,10 +607,12 @@ namespace {
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_DestroyAllSwapTextureSets");
+        } catch (const std::exception& ex) {
+            OnEntryPointError("DestroyAllSwapTextureSets", ex);
         }
 
         void GetNextSwapTextureSetIndex(vr::SharedTextureHandle_t sharedTextureHandles[2],
-                                        uint32_t (*pIndices)[2]) override {
+                                        uint32_t (*pIndices)[2]) override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local,
                                    "HmdDriver_GetNextSwapTextureSetIndex",
@@ -627,9 +644,11 @@ namespace {
                                   "HmdDriver_GetNextSwapTextureSetIndex",
                                   TLArg((*pIndices)[0], "Index0"),
                                   TLArg((*pIndices)[1], "Index1"));
+        } catch (const std::exception& ex) {
+            OnEntryPointError("GetNextSwapTextureSetIndex", ex);
         }
 
-        void SubmitLayer(const SubmitLayerPerEye_t (&perEye)[2]) override {
+        void SubmitLayer(const SubmitLayerPerEye_t (&perEye)[2]) override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local,
                                    "HmdDriver_SubmitLayer",
@@ -714,9 +733,11 @@ namespace {
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_SubmitLayer");
+        } catch (const std::exception& ex) {
+            OnEntryPointError("SubmitLayer", ex);
         }
 
-        void Present(vr::SharedTextureHandle_t syncTexture) override {
+        void Present(vr::SharedTextureHandle_t syncTexture) override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local,
                                    "HmdDriver_Present",
@@ -804,9 +825,11 @@ namespace {
 
             TraceLoggingWriteStop(
                 local, "HmdDriver_Present", TLArg(m_frameTimes.size(), "Fps"), TLArg(lastCopyTime, "LastCopyTimeUs"));
+        } catch (const std::exception& ex) {
+            OnEntryPointError("Present", ex);
         }
 
-        void PostPresent(const Throttling_t* pThrottling) override {
+        void PostPresent(const Throttling_t* pThrottling) override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_PostPresent", TLArg(m_deviceIndex, "ObjectId"));
 
@@ -816,11 +839,13 @@ namespace {
                     m_d3d11Context->Flush();
 
                     if (m_syncMutex) {
-                        if (!m_dxgiSwapchain) {
-                            CHECK_HRCMD(m_syncMutex->ReleaseSync(0));
-                        } else {
-                            // When using RenderDoc, this call doesn't make the debugger happy. Forego error checks.
-                            m_syncMutex->ReleaseSync(0);
+                        // Do not throw: this runs in a destructor, possibly while an exception is propagating, which
+                        // would terminate the process.
+                        const HRESULT result = m_syncMutex->ReleaseSync(0);
+                        // When using RenderDoc, this call doesn't make the debugger happy. Forego error checks.
+                        if (FAILED(result) && !m_dxgiSwapchain) {
+                            TraceLoggingWriteTagged(
+                                local, "HmdDriver_PostPresent_ReleaseSyncFailed", TLArg(result, "Result"));
                         }
                         m_syncMutex = nullptr;
                     }
@@ -950,9 +975,11 @@ namespace {
             m_sharpening = std::clamp(vr::VRSettings()->GetFloat("driver_cloudxr", "sharpening"), 0.f, 1.f);
 
             TraceLoggingWriteStop(local, "HmdDriver_PostPresent");
+        } catch (const std::exception& ex) {
+            OnEntryPointError("PostPresent", ex);
         }
 
-        void SendHapticEvent(const vr::VREvent_HapticVibration_t& data) override {
+        void SendHapticEvent(const vr::VREvent_HapticVibration_t& data) override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local,
                                    "HmdDriver_SendHapticEvent",
@@ -969,9 +996,11 @@ namespace {
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_SendHapticEvent");
+        } catch (const std::exception& ex) {
+            OnEntryPointError("SendHapticEvent", ex);
         }
 
-        void ApplySettingsChanges() override {
+        void ApplySettingsChanges() override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_ApplySettingsChanges", TLArg(m_deviceIndex, "ObjectId"));
 
@@ -992,9 +1021,11 @@ namespace {
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_ApplySettingsChanges");
+        } catch (const std::exception& ex) {
+            OnEntryPointError("ApplySettingsChanges", ex);
         }
 
-        void RunFrame() override {
+        void RunFrame() override try {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_RunFrame", TLArg(m_deviceIndex, "ObjectId"));
 
@@ -1104,6 +1135,8 @@ namespace {
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_RunFrame");
+        } catch (const std::exception& ex) {
+            OnEntryPointError("RunFrame", ex);
         }
 
         void UpdateHeadProperties(XrTime time) override {
@@ -1323,6 +1356,20 @@ namespace {
             XrCompositionLayerProjectionView views[xr::StereoView::Count] = {
                 {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}, {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
         };
+
+        void OnEntryPointError(const char* entryPoint, const std::exception& ex) {
+            TraceLoggingWrite(
+                TraceProvider, "HmdDriver_EntryPointError", TLArg(entryPoint, "EntryPoint"), TLArg(ex.what(), "Error"));
+            if (m_isQuitRequested.exchange(true)) {
+                return;
+            }
+
+            DriverLog("Error in %s: %s", entryPoint, ex.what());
+            DriverLog("Requesting SteamVR to quit");
+            vr::VREvent_Reserved_t event = {0, 0};
+            vr::VRServerDriverHost()->VendorSpecificEvent(
+                m_deviceIndex, vr::VREvent_DriverRequestedQuit, (vr::VREvent_Data_t&)event, 0);
+        }
 
         void ProcessFrameSwapchains() {
             TraceLocalActivity(local);
@@ -1805,6 +1852,7 @@ namespace {
 
         XrFrameState m_frameState = {XR_TYPE_FRAME_STATE};
         XrFovf m_cachedEyeFov[xr::StereoView::Count] = {};
+        std::atomic<bool> m_isQuitRequested = false;
         bool m_sharpeningEnabled = false;
         float m_sharpening = 0.f;
 
