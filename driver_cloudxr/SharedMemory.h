@@ -27,6 +27,8 @@ namespace shared {
     struct SharedMemory {
         uint32_t sendClickEvent;
         uint32_t allowOpenDashboard;
+        // Virtual-key code (VK_*).
+        uint32_t keyboardClickKey;
     };
 
 } // namespace shared

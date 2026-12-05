@@ -29,6 +29,114 @@
         ]
       },
       {
+        "name": "/settings/driver_cloudxr/keyboard_click_key",
+        "control": "select",
+        "label": "#{cloudxr}Setting_keyboard_click_key",
+        "type": "int",
+        "options": [
+          {
+            "value": 0,
+            "label": "#{cloudxr}Setting_keyboard_click_key_Win"
+          },
+          {
+            "value": 9,
+            "label": "#{cloudxr}Setting_keyboard_click_key_Tab"
+          },
+          {
+            "value": 145,
+            "label": "#{cloudxr}Setting_keyboard_click_key_ScrollLock"
+          },
+          {
+            "value": 93,
+            "label": "#{cloudxr}Setting_keyboard_click_key_Apps"
+          },
+          {
+            "value": 19,
+            "label": "#{cloudxr}Setting_keyboard_click_key_Pause"
+          },
+          {
+            "value": 45,
+            "label": "#{cloudxr}Setting_keyboard_click_key_Insert"
+          },
+          {
+            "value": 36,
+            "label": "#{cloudxr}Setting_keyboard_click_key_Home"
+          },
+          {
+            "value": 35,
+            "label": "#{cloudxr}Setting_keyboard_click_key_End"
+          },
+          {
+            "value": 162,
+            "label": "#{cloudxr}Setting_keyboard_click_key_LeftCtrl"
+          },
+          {
+            "value": 164,
+            "label": "#{cloudxr}Setting_keyboard_click_key_LeftAlt"
+          },
+          {
+            "value": 163,
+            "label": "#{cloudxr}Setting_keyboard_click_key_RightCtrl"
+          },
+          {
+            "value": 165,
+            "label": "#{cloudxr}Setting_keyboard_click_key_RightAlt"
+          },
+          {
+            "value": 112,
+            "label": "F1"
+          },
+          {
+            "value": 113,
+            "label": "F2"
+          },
+          {
+            "value": 114,
+            "label": "F3"
+          },
+          {
+            "value": 115,
+            "label": "F4"
+          },
+          {
+            "value": 116,
+            "label": "F5"
+          },
+          {
+            "value": 117,
+            "label": "F6"
+          },
+          {
+            "value": 118,
+            "label": "F7"
+          },
+          {
+            "value": 119,
+            "label": "F8"
+          },
+          {
+            "value": 120,
+            "label": "F9"
+          },
+          {
+            "value": 121,
+            "label": "F10"
+          },
+          {
+            "value": 122,
+            "label": "F11"
+          },
+          {
+            "value": 123,
+            "label": "F12"
+          },
+          {
+            "value": 124,
+            "label": "F13"
+          }
+        ]
+      },
+      {
         "name": "/settings/driver_cloudxr/motion_controllers_personality",
         "control": "select",
         "label": "#{cloudxr}Setting_motion_controllers_personality",

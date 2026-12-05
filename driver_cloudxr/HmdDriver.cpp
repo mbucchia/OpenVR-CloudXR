@@ -984,6 +984,8 @@ namespace {
             if (m_sharedMemory) {
                 m_sharedMemory->allowOpenDashboard =
                     vr::VRSettings()->GetInt32("driver_cloudxr", "use_windows_key") >= 2;
+                m_sharedMemory->keyboardClickKey =
+                    (uint32_t)vr::VRSettings()->GetInt32("driver_cloudxr", "keyboard_click_key");
             }
 
             TraceLoggingWriteStop(local, "HmdDriver_ApplySettingsChanges");
@@ -1084,10 +1086,15 @@ namespace {
                     }
                 }
 
-                if (InterlockedExchange(&m_sharedMemory->sendClickEvent, 0)) {
-                    vr::VRDriverInput()->UpdateBooleanComponent(m_components[ComponentSystemClick], true, 0);
-                    m_inClickEvent = true;
-                } else if (m_inClickEvent) {
+                // Hold the button for a minimum time to make sure SteamVR sees it.
+                const auto now = std::chrono::steady_clock::now();
+                if (!m_inClickEvent) {
+                    if (InterlockedExchange(&m_sharedMemory->sendClickEvent, 0)) {
+                        vr::VRDriverInput()->UpdateBooleanComponent(m_components[ComponentSystemClick], true, 0);
+                        m_inClickEvent = true;
+                        m_clickReleaseTime = now + k_MinimumClickDuration;
+                    }
+                } else if (now >= m_clickReleaseTime) {
                     vr::VRDriverInput()->UpdateBooleanComponent(m_components[ComponentSystemClick], false, 0);
                     m_inClickEvent = false;
                 }
@@ -1810,6 +1817,8 @@ namespace {
         wil::unique_handle m_sharedFileHandle;
         shared::SharedMemory* m_sharedMemory = nullptr;
         bool m_inClickEvent = false;
+        std::chrono::steady_clock::time_point m_clickReleaseTime = {};
+        static constexpr std::chrono::milliseconds k_MinimumClickDuration{50};
         PROCESS_INFORMATION m_clientProcessInfo = {};
         std::chrono::steady_clock::time_point m_nextClientProcessLaunchAttempt = {};
         std::chrono::steady_clock::time_point m_clientProcessStartTime = {};

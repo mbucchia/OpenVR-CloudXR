@@ -2,6 +2,7 @@
   "driver_cloudxr": {
     "loadPriority": 1,
     "use_windows_key": 3,
+    "keyboard_click_key": 0,
     "motion_controllers_personality": 0,
     "enable_hand_tracking": false,
     "enable_tap_palm": false,
