@@ -117,7 +117,7 @@ namespace {
                             const auto logDir = root.parent_path().parent_path() / "logs";
                             CreateDirectoryW(logDir.wstring().c_str(), nullptr);
                             SetEnvironmentVariableW(L"NV_CXR_OUTPUT_DIR", logDir.wstring().c_str());
-                            StartCloudXrService();
+                            StartCloudXrService(root);
                         } catch (std::exception& ex) {
                             DriverLog("Failed to start CloudXR service: %s", ex.what());
                         }
@@ -433,7 +433,10 @@ namespace {
                                             k_SupportedEnvironmentBlendModes);
             if (system) {
                 m_system = std::move(*system);
-                hmdDriver = driver::CreateHmdDriver(m_instance, m_extensions, m_system);
+                // If the service is started externally, we assume that audio is supported.
+                const bool useCloudXrAudio =
+                    !m_service || vr::VRSettings()->GetBool("driver_cloudxr", "cloudxr_audio_enable");
+                hmdDriver = driver::CreateHmdDriver(m_instance, m_extensions, m_system, useCloudXrAudio);
 
                 vr::VRServerDriverHost()->TrackedDeviceAdded(
                     hmdDriver->GetSerialNumber(), vr::TrackedDeviceClass_HMD, hmdDriver.get());
@@ -444,9 +447,19 @@ namespace {
             return !!hmdDriver;
         }
 
-        void StartCloudXrService() {
+        void StartCloudXrService(const std::filesystem::path& root) {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "Driver_StartCloudXrService");
+
+            // The service loads its audio capture DLL by name when it starts, which only finds it next to the
+            // executable (vrserver.exe) or in the DLL search path. Preload it from our folder.
+            if (vr::VRSettings()->GetBool("driver_cloudxr", "cloudxr_audio_enable")) {
+                const auto audioCaptureDll = root / "nvcloudxraudcap64v.dll";
+                *m_audioCaptureDll.put() = LoadLibraryW(audioCaptureDll.c_str());
+                if (!m_audioCaptureDll) {
+                    DriverLog("Failed to load %ws (error %u)", audioCaptureDll.c_str(), GetLastError());
+                }
+            }
 
             CHECK_CXRCMD(nv_cxr_service_create(&m_service));
 
@@ -507,11 +520,13 @@ namespace {
             nv_cxr_service_join(m_service);
             nv_cxr_service_destroy(m_service);
             m_service = nullptr;
+            m_audioCaptureDll.reset();
 
             TraceLoggingWriteStop(local, "Driver_StopCloudXrService");
         }
 
         nv_cxr_service* m_service = nullptr;
+        wil::unique_hmodule m_audioCaptureDll;
         wil::unique_hmodule m_runtime;
         xr::InstanceHandle m_instance;
         xr::ExtensionContext m_extensions;

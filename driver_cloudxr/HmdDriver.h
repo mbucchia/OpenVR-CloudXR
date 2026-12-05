@@ -41,6 +41,7 @@ namespace driver {
 
     std::unique_ptr<IHmdDriver> CreateHmdDriver(xr::InstanceHandle& instance,
                                                 xr::ExtensionContext& extensions,
-                                                sample::SystemContext& system);
+                                                sample::SystemContext& system,
+                                                bool useCloudXrAudio);
 
 } // namespace driver

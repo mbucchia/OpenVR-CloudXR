@@ -58,6 +58,13 @@ using Microsoft::WRL::ComPtr;
 #include <d3d11_1.h>
 #include <DirectXMath.h>
 
+#include <mmdeviceapi.h>
+#include <devicetopology.h>
+#include <cfgmgr32.h>
+// Define the DEVPKEY_* constants.
+#include <initguid.h>
+#include <devpkey.h>
+
 #define XR_NO_PROTOTYPES
 #define XR_USE_PLATFORM_WIN32
 #define XR_USE_GRAPHICS_API_D3D11

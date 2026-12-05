@@ -58,10 +58,123 @@ namespace {
         alignas(4) bool yFlip;
     };
 
+    bool IsCloudXrAudioDevice(const wchar_t* deviceId) {
+        // The ID of the device topology is the path of the device interface, with a prefix (eg: "{2}.\\?\root#...").
+        const wchar_t* deviceInterfacePath = wcsstr(deviceId, L"\\\\?\\");
+        if (!deviceInterfacePath) {
+            deviceInterfacePath = deviceId;
+        }
+
+        wchar_t instanceId[MAX_DEVICE_ID_LEN]{};
+        DEVPROPTYPE type;
+        ULONG size = sizeof(instanceId);
+        if (CM_Get_Device_Interface_PropertyW(
+                deviceInterfacePath, &DEVPKEY_Device_InstanceId, &type, (PBYTE)instanceId, &size, 0) != CR_SUCCESS ||
+            type != DEVPROP_TYPE_STRING) {
+            return false;
+        }
+
+        DEVINST devInst;
+        if (CM_Locate_DevNodeW(&devInst, instanceId, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) {
+            return false;
+        }
+
+        wchar_t hardwareIds[1024]{};
+        size = sizeof(hardwareIds) - sizeof(wchar_t) * 2; // Keep the list double-null terminated.
+        if (CM_Get_DevNode_PropertyW(devInst, &DEVPKEY_Device_HardwareIds, &type, (PBYTE)hardwareIds, &size, 0) ==
+                CR_SUCCESS &&
+            type == DEVPROP_TYPE_STRING_LIST) {
+            for (const wchar_t* id = hardwareIds; *id; id += wcslen(id) + 1) {
+                // From nvcloudxrvad.inf.
+                if (!_wcsicmp(id, L"USB\\VID_0959&PID_9004")) {
+                    return true;
+                }
+            }
+        }
+
+        wchar_t service[256]{};
+        size = sizeof(service) - sizeof(wchar_t);
+        if (CM_Get_DevNode_PropertyW(devInst, &DEVPKEY_Device_Service, &type, (PBYTE)service, &size, 0) == CR_SUCCESS &&
+            type == DEVPROP_TYPE_STRING) {
+            if (!_wcsicmp(service, L"nvcloudxrvad_WaveExtensible")) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    void FindCloudXrAudioEndpoints(std::string& playbackDeviceId, std::string& recordingDeviceId) {
+        TraceLocalActivity(local);
+        TraceLoggingWriteStart(local, "FindCloudXrAudioEndpoints");
+
+        ComPtr<IMMDeviceEnumerator> enumerator;
+        ComPtr<IMMDeviceCollection> devices;
+        UINT count = 0;
+        if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator),
+                                    nullptr,
+                                    CLSCTX_INPROC_SERVER,
+                                    IID_PPV_ARGS(enumerator.GetAddressOf()))) ||
+            FAILED(enumerator->EnumAudioEndpoints(eAll, DEVICE_STATE_ACTIVE, devices.GetAddressOf())) ||
+            FAILED(devices->GetCount(&count))) {
+            DriverLog("Failed to enumerate audio devices");
+            count = 0;
+        }
+
+        for (UINT i = 0; i < count; i++) {
+            ComPtr<IMMDevice> device;
+            ComPtr<IMMEndpoint> endpoint;
+            ComPtr<IDeviceTopology> endpointTopology;
+            ComPtr<IConnector> endpointConnector;
+            ComPtr<IConnector> deviceConnector;
+            ComPtr<IPart> devicePart;
+            ComPtr<IDeviceTopology> deviceTopology;
+            wil::unique_cotaskmem_string deviceId;
+            if (FAILED(devices->Item(i, device.GetAddressOf())) ||
+                FAILED(device->Activate(
+                    __uuidof(IDeviceTopology), CLSCTX_ALL, nullptr, (void**)endpointTopology.GetAddressOf())) ||
+                FAILED(endpointTopology->GetConnector(0, endpointConnector.GetAddressOf())) ||
+                FAILED(endpointConnector->GetConnectedTo(deviceConnector.GetAddressOf())) ||
+                FAILED(deviceConnector.As(&devicePart)) ||
+                FAILED(devicePart->GetTopologyObject(deviceTopology.GetAddressOf())) ||
+                FAILED(deviceTopology->GetDeviceId(deviceId.put())) || !IsCloudXrAudioDevice(deviceId.get())) {
+                continue;
+            }
+
+            EDataFlow dataFlow;
+            wil::unique_cotaskmem_string id;
+            if (FAILED(device.As(&endpoint)) || FAILED(endpoint->GetDataFlow(&dataFlow)) ||
+                FAILED(device->GetId(id.put()))) {
+                continue;
+            }
+
+            // The IDs are ASCII.
+            std::string idString;
+            for (const wchar_t* c = id.get(); *c; c++) {
+                idString += (char)*c;
+            }
+            if (dataFlow == eRender && playbackDeviceId.empty()) {
+                playbackDeviceId = idString;
+                DriverLog("Found CloudXR playback device: %s", playbackDeviceId.c_str());
+            } else if (dataFlow == eCapture && recordingDeviceId.empty()) {
+                recordingDeviceId = idString;
+                DriverLog("Found CloudXR recording device: %s", recordingDeviceId.c_str());
+            }
+        }
+
+        TraceLoggingWriteStop(local,
+                              "FindCloudXrAudioEndpoints",
+                              TLArg(playbackDeviceId.c_str(), "PlaybackDeviceId"),
+                              TLArg(recordingDeviceId.c_str(), "RecordingDeviceId"));
+    }
+
     class HmdDriver : public IHmdDriver, public vr::IVRDisplayComponent, public vr::IVRDriverDirectModeComponent {
       public:
-        HmdDriver(xr::InstanceHandle& instance, xr::ExtensionContext& extensions, sample::SystemContext& system)
-            : m_instance(instance), m_extensions(extensions), m_system(system) {
+        HmdDriver(xr::InstanceHandle& instance,
+                  xr::ExtensionContext& extensions,
+                  sample::SystemContext& system,
+                  bool useCloudXrAudio)
+            : m_instance(instance), m_extensions(extensions), m_system(system), m_useCloudXrAudio(useCloudXrAudio) {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local, "HmdDriver_Ctor");
 
@@ -146,6 +259,19 @@ namespace {
 
             // We control vsync from our PostPresent() method.
             vr::VRProperties()->SetBoolProperty(container, vr::Prop_DriverDirectModeSendsVsyncEvents_Bool, true);
+
+            if (m_useCloudXrAudio) {
+                std::string playbackDeviceId, recordingDeviceId;
+                FindCloudXrAudioEndpoints(playbackDeviceId, recordingDeviceId);
+                if (!playbackDeviceId.empty()) {
+                    vr::VRProperties()->SetStringProperty(
+                        container, vr::Prop_Audio_DefaultPlaybackDeviceId_String, playbackDeviceId.c_str());
+                }
+                if (!recordingDeviceId.empty()) {
+                    vr::VRProperties()->SetStringProperty(
+                        container, vr::Prop_Audio_DefaultRecordingDeviceId_String, recordingDeviceId.c_str());
+                }
+            }
 
             if (m_isFovMutable) {
                 m_horizontalFovTangent = vr::VRSettings()->GetFloat("driver_cloudxr", "horizontal_fov_tangent");
@@ -1855,6 +1981,7 @@ namespace {
         bool m_hasEyeTracking = false;
         bool m_hasHandTracking = false;
         bool m_isFovMutable = false;
+        const bool m_useCloudXrAudio;
         bool m_hasStageSpace = false;
         uint32_t m_renderTargetWidth = 0;
         uint32_t m_renderTargetHeight = 0;
@@ -1926,7 +2053,8 @@ namespace {
 namespace driver {
     std::unique_ptr<IHmdDriver> CreateHmdDriver(xr::InstanceHandle& instance,
                                                 xr::ExtensionContext& extensions,
-                                                sample::SystemContext& system) {
-        return std::make_unique<HmdDriver>(instance, extensions, system);
+                                                sample::SystemContext& system,
+                                                bool useCloudXrAudio) {
+        return std::make_unique<HmdDriver>(instance, extensions, system, useCloudXrAudio);
     }
 } // namespace driver
