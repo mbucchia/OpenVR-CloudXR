@@ -82,9 +82,10 @@ namespace {
                    xr::SessionHandle& session,
                    xr::SpaceHandle& referenceSpace,
                    vr::ETrackedControllerRole role,
-                   bool supportsDataSource)
+                   const xr::ExtensionContext& extensions)
             : m_role(role), m_instance(instance), m_session(session), m_referenceSpace(referenceSpace),
-              m_supportsDataSource(supportsDataSource) {
+              m_supportsDataSource(extensions.IsEnabled(XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME)),
+              m_supportsAim(extensions.IsEnabled(XR_FB_HAND_TRACKING_AIM_EXTENSION_NAME)) {
             TraceLocalActivity(local);
             const bool isLeft = m_role == vr::TrackedControllerRole_LeftHand;
             TraceLoggingWriteStart(local, "HandDriver_Ctor", TLArg(isLeft ? "Left" : "Right", "Role"));
@@ -378,6 +379,10 @@ namespace {
                 locations.jointCount = XR_HAND_JOINT_COUNT_EXT;
                 locationVelocities.jointVelocities = velocities;
                 locationVelocities.jointCount = XR_HAND_JOINT_COUNT_EXT;
+                XrHandTrackingAimStateFB aimState = {XR_TYPE_HAND_TRACKING_AIM_STATE_FB};
+                if (m_supportsAim) {
+                    locationVelocities.next = &aimState;
+                }
                 CHECK_XRCMD(xrLocateHandJointsEXT(m_handTracker.Get(), &info, &locations));
                 TraceLoggingWriteTagged(local,
                                         "HandDriver_UpdateTrackingState",
@@ -568,9 +573,14 @@ namespace {
 
                 // Detect gestures. These may not be used if the hand interaction profile is active.
                 if (m_isYieldingToController) {
-                    m_indexPinch = 0.f;
-                    m_indexPalmTouch = false;
+                    ResetHandGestures();
                 } else {
+                    // The pinch strength from the runtime, when available.
+                    std::optional<float> runtimePinch;
+                    if (m_supportsAim && (aimState.status & XR_HAND_TRACKING_AIM_VALID_BIT_FB)) {
+                        runtimePinch = aimState.pinchStrengthIndex;
+                    }
+
                     XrHandJointLocationEXT otherJoints[XR_HAND_JOINT_COUNT_EXT] = {};
                     if (isLeft) {
                         locations.next = nullptr;
@@ -578,7 +588,7 @@ namespace {
                         locations.jointCount = XR_HAND_JOINT_COUNT_EXT;
                         CHECK_XRCMD(xrLocateHandJointsEXT(m_otherHandTracker.Get(), &info, &locations));
                     }
-                    ProcessHandGestures(joints, otherJoints);
+                    ProcessHandGestures(time, joints, otherJoints, runtimePinch);
                 }
             }
 
@@ -650,22 +660,27 @@ namespace {
         }
 
       private:
-        void ProcessHandGestures(XrHandJointLocationEXT (&joints)[XR_HAND_JOINT_COUNT_EXT],
-                                 XrHandJointLocationEXT (&otherJoints)[XR_HAND_JOINT_COUNT_EXT]) {
+        void ProcessHandGestures(XrTime time,
+                                 XrHandJointLocationEXT (&joints)[XR_HAND_JOINT_COUNT_EXT],
+                                 XrHandJointLocationEXT (&otherJoints)[XR_HAND_JOINT_COUNT_EXT],
+                                 std::optional<float> runtimePinch) {
             TraceLocalActivity(local);
             const bool isLeft = m_role == vr::TrackedControllerRole_LeftHand;
             TraceLoggingWriteStart(local,
                                    "HandDriver_ProcessHandGestures",
                                    TLArg(m_deviceIndex, "ObjectId"),
-                                   TLArg(isLeft ? "Left" : "Right", "Role"));
+                                   TLArg(isLeft ? "Left" : "Right", "Role"),
+                                   TLArg(runtimePinch.value_or(-1.f), "RuntimePinch"));
 
-            const auto jointActionValue = [](const XrHandJointLocationEXT& joint1,
-                                             const XrHandJointLocationEXT& joint2) {
+            // Returns how close two joints are, from 0 (2cm or more between their surfaces) to 1 (1cm or less), or
+            // nothing if they are not tracked.
+            const auto jointProximity = [](const XrHandJointLocationEXT& joint1,
+                                           const XrHandJointLocationEXT& joint2) -> std::optional<float> {
                 static constexpr float NearDistance = 0.01f;
                 static constexpr float FarDistance = 0.02f;
 
                 if (!(Pose::IsPoseValid(joint1.locationFlags) && Pose::IsPoseValid(joint2.locationFlags))) {
-                    return 0.f;
+                    return {};
                 }
 
                 // Compute the distance between the two joints, and subtract the radii.
@@ -676,18 +691,78 @@ namespace {
                        (std::clamp(distance, NearDistance, FarDistance) - NearDistance) / (FarDistance - NearDistance);
             };
 
-            m_indexPinch = jointActionValue(joints[XR_HAND_JOINT_INDEX_TIP_EXT], joints[XR_HAND_JOINT_THUMB_TIP_EXT]);
+            const XrDuration elapsed = m_lastGesturesTime ? std::max(time - m_lastGesturesTime, (XrDuration)0) : 0;
+            m_lastGesturesTime = time;
+
+            if (runtimePinch) {
+                m_indexPinch = std::clamp(*runtimePinch, 0.f, 1.f);
+            } else {
+                // Estimate from the distance between the tips of the thumb and the index, then debounce.
+                static constexpr XrDuration k_PinchReleaseDuration = 100'000'000; // 0.1s from 1 to 0.
+                const float pinch =
+                    jointProximity(joints[XR_HAND_JOINT_INDEX_TIP_EXT], joints[XR_HAND_JOINT_THUMB_TIP_EXT])
+                        .value_or(0.f);
+                const float maxDrop = (float)elapsed / k_PinchReleaseDuration;
+                m_indexPinch = std::max(pinch, m_indexPinch - maxDrop);
+            }
+
             if (isLeft && m_useMenuGesture) {
-                m_indexPalmTouch =
-                    jointActionValue(joints[XR_HAND_JOINT_INDEX_TIP_EXT], otherJoints[XR_HAND_JOINT_PALM_EXT]) >
-                        0.75f ||
-                    jointActionValue(otherJoints[XR_HAND_JOINT_INDEX_TIP_EXT], joints[XR_HAND_JOINT_PALM_EXT]) > 0.75f;
+                // Tap the palm of one hand with the index of the other hand.
+                static constexpr float k_PressThreshold = 0.75f;           // About 1.25cm.
+                static constexpr float k_ReleaseThreshold = 0.25f;         // About 1.75cm.
+                static constexpr XrDuration k_PressDuration = 60'000'000;  // 60ms.
+                static constexpr XrDuration k_ClickDuration = 100'000'000; // 100ms.
+                static constexpr XrDuration k_ClickCooldown = 500'000'000; // 0.5s.
+
+                const auto touch1 =
+                    jointProximity(joints[XR_HAND_JOINT_INDEX_TIP_EXT], otherJoints[XR_HAND_JOINT_PALM_EXT]);
+                const auto touch2 =
+                    jointProximity(otherJoints[XR_HAND_JOINT_INDEX_TIP_EXT], joints[XR_HAND_JOINT_PALM_EXT]);
+                const bool isTouching =
+                    touch1.value_or(0.f) > k_PressThreshold || touch2.value_or(0.f) > k_PressThreshold;
+                const bool isReleased =
+                    touch1.value_or(1.f) < k_ReleaseThreshold && touch2.value_or(1.f) < k_ReleaseThreshold;
+
+                // Debounce.
+                if (m_isPalmTapLatched) {
+                    if (isReleased) {
+                        m_isPalmTapLatched = false;
+                    }
+                } else if (isTouching) {
+                    if (!m_palmTouchStartTime) {
+                        m_palmTouchStartTime = time;
+                    }
+                    if (time - m_palmTouchStartTime >= k_PressDuration) {
+                        m_isPalmTapLatched = true;
+                        m_palmTouchStartTime = 0;
+                        if (!m_lastPalmClickTime || time - m_lastPalmClickTime >= k_ClickCooldown) {
+                            m_lastPalmClickTime = time;
+                        }
+                    }
+                } else {
+                    m_palmTouchStartTime = 0;
+                }
+
+                m_indexPalmTouch = m_lastPalmClickTime && time - m_lastPalmClickTime < k_ClickDuration;
             } else {
                 // Release the button if the gesture was disabled while it was held.
                 m_indexPalmTouch = false;
+                m_isPalmTapLatched = false;
+                m_palmTouchStartTime = 0;
             }
 
-            TraceLoggingWriteStop(local, "HandDriver_ProcessHandGestures");
+            TraceLoggingWriteStop(local,
+                                  "HandDriver_ProcessHandGestures",
+                                  TLArg(m_indexPinch, "IndexPinch"),
+                                  TLArg(m_indexPalmTouch, "IndexPalmTouch"));
+        }
+
+        void ResetHandGestures() {
+            m_indexPinch = 0.f;
+            m_indexPalmTouch = false;
+            m_isPalmTapLatched = false;
+            m_palmTouchStartTime = 0;
+            m_lastGesturesTime = 0;
         }
 
         const vr::ETrackedControllerRole m_role;
@@ -712,8 +787,13 @@ namespace {
 
         float m_indexPinch = 0.f;
         bool m_indexPalmTouch = false;
+        XrTime m_lastGesturesTime = 0;
+        XrTime m_palmTouchStartTime = 0;
+        XrTime m_lastPalmClickTime = 0;
+        bool m_isPalmTapLatched = false;
 
         const bool m_supportsDataSource;
+        const bool m_supportsAim;
         bool m_isActive = false;
         bool m_isYieldingToController = false;
 
@@ -726,7 +806,7 @@ namespace driver {
                                                   xr::SessionHandle& session,
                                                   xr::SpaceHandle& referenceSpace,
                                                   vr::ETrackedControllerRole role,
-                                                  bool supportsDataSource) {
-        return std::make_unique<HandDriver>(instance, session, referenceSpace, role, supportsDataSource);
+                                                  const xr::ExtensionContext& extensions) {
+        return std::make_unique<HandDriver>(instance, session, referenceSpace, role, extensions);
     }
 } // namespace driver

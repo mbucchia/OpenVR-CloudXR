@@ -242,12 +242,12 @@ namespace {
                                                                             : vr::TrackedControllerRole_RightHand);
                 if (m_extensions.SupportsHandJointTracking && m_hasHandTracking &&
                     vr::VRSettings()->GetBool("driver_cloudxr", "enable_hand_tracking")) {
-                    m_handDriver[side] = CreateHandDriver(
-                        m_instance,
-                        m_session,
-                        m_referenceSpace,
-                        side == 0 ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand,
-                        m_extensions.IsEnabled(XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME));
+                    m_handDriver[side] = CreateHandDriver(m_instance,
+                                                          m_session,
+                                                          m_referenceSpace,
+                                                          side == 0 ? vr::TrackedControllerRole_LeftHand
+                                                                    : vr::TrackedControllerRole_RightHand,
+                                                          m_extensions);
                 }
             }
 

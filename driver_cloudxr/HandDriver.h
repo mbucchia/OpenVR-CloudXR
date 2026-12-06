@@ -41,6 +41,6 @@ namespace driver {
                                                   xr::SessionHandle& session,
                                                   xr::SpaceHandle& referenceSpace,
                                                   vr::ETrackedControllerRole role,
-                                                  bool supportsDataSource);
+                                                  const xr::ExtensionContext& extensions);
 
 } // namespace driver
