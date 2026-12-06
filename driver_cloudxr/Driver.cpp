@@ -227,7 +227,7 @@ namespace {
                         loaderInfo.minInterfaceVersion = XR_CURRENT_LOADER_RUNTIME_VERSION;
                         loaderInfo.maxInterfaceVersion = XR_CURRENT_LOADER_RUNTIME_VERSION;
                         loaderInfo.minApiVersion = XR_MAKE_VERSION(1, 0, 0);
-                        loaderInfo.maxApiVersion = XR_MAKE_VERSION(1, 0, 999);
+                        loaderInfo.maxApiVersion = XR_MAKE_VERSION(1, 0x3ff, 0xfff);
                         XrNegotiateRuntimeRequest runtimeRequest = {};
                         runtimeRequest.structType = XR_LOADER_INTERFACE_STRUCT_RUNTIME_REQUEST;
                         runtimeRequest.structVersion = XR_RUNTIME_INFO_STRUCT_VERSION;
