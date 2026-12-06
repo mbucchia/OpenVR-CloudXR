@@ -200,6 +200,18 @@ namespace {
                 // Only show the FOV tangent settings when supported (see the settings schema).
                 vr::VRPathsSetGlobalBool("/driver_cloudxr/fov_tangents_supported", m_isFovMutable);
             }
+            if (m_extensions.IsEnabled(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME)) {
+                CHECK_XRCMD(xrGetInstanceProcAddr(m_instance.Get(),
+                                                  "xrEnumerateDisplayRefreshRatesFB",
+                                                  (PFN_xrVoidFunction*)&m_xrEnumerateDisplayRefreshRatesFB));
+                CHECK_XRCMD(xrGetInstanceProcAddr(
+                    m_instance.Get(), "xrGetDisplayRefreshRateFB", (PFN_xrVoidFunction*)&m_xrGetDisplayRefreshRateFB));
+                CHECK_XRCMD(xrGetInstanceProcAddr(m_instance.Get(),
+                                                  "xrRequestDisplayRefreshRateFB",
+                                                  (PFN_xrVoidFunction*)&m_xrRequestDisplayRefreshRateFB));
+            }
+            DriverLog(m_xrGetDisplayRefreshRateFB ? "Instance supports setting display refresh rate"
+                                                  : "Instance does not support setting display refresh rate");
 
             TraceLoggingWriteStop(local, "HmdDriver_Ctor");
         }
@@ -271,6 +283,40 @@ namespace {
                     vr::VRProperties()->SetStringProperty(
                         container, vr::Prop_Audio_DefaultRecordingDeviceId_String, recordingDeviceId.c_str());
                 }
+            }
+
+            // If the runtime supports changing refresh rate on the go, tell SteamVR about it.
+            if (m_xrGetDisplayRefreshRateFB) {
+                uint32_t count = 0;
+                CHECK_XRCMD(m_xrEnumerateDisplayRefreshRatesFB(m_session.Get(), 0, &count, nullptr));
+                m_availableRefreshRates.resize(count);
+
+                CHECK_XRCMD(
+                    m_xrEnumerateDisplayRefreshRatesFB(m_session.Get(), count, &count, m_availableRefreshRates.data()));
+
+                std::sort(m_availableRefreshRates.begin(), m_availableRefreshRates.end());
+
+                std::string list;
+                for (const float rate : m_availableRefreshRates) {
+                    list += (list.empty() ? "" : ", ") + std::to_string((uint32_t)std::round(rate));
+                }
+                DriverLog("Available refresh rates: %s Hz", list.c_str());
+
+                if (!m_availableRefreshRates.empty()) {
+                    vr::VRProperties()->SetBoolProperty(
+                        container, vr::Prop_DisplaySupportsRuntimeFramerateChange_Bool, true);
+                    vr::VRProperties()->SetBoolProperty(
+                        container, vr::Prop_DisplaySupportsMultipleFramerates_Bool, m_availableRefreshRates.size() > 1);
+                    vr::VRProperties()->SetProperty(container,
+                                                    vr::Prop_DisplayAvailableFrameRates_Float_Array,
+                                                    m_availableRefreshRates.data(),
+                                                    (uint32_t)(m_availableRefreshRates.size() * sizeof(float)),
+                                                    vr::k_unFloatPropertyTag);
+                }
+
+                float refreshRate = 0.f;
+                CHECK_XRCMD(m_xrGetDisplayRefreshRateFB(m_session.Get(), &refreshRate));
+                SetRefreshRate(refreshRate);
             }
 
             if (m_isFovMutable) {
@@ -1172,6 +1218,14 @@ namespace {
                         requestExit = true;
                         break;
 
+                    case XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB:
+                        {
+                            const auto& eventData =
+                                *reinterpret_cast<const XrEventDataDisplayRefreshRateChangedFB*>(&buffer);
+                            SetRefreshRate(eventData.toDisplayRefreshRate);
+                            break;
+                        }
+
                     case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED:
                         {
                             const auto& eventData = *reinterpret_cast<const XrEventDataSessionStateChanged*>(&buffer);
@@ -1193,6 +1247,8 @@ namespace {
                         m_deviceIndex, vr::VREvent_DriverRequestedQuit, (vr::VREvent_Data_t&)event, 0);
                 }
             }
+
+            ApplyPreferredRefreshRate();
 
             // We defer adding the drivers here, since it cannot be done from Activate().
             if (m_isFirstFrame) {
@@ -1295,54 +1351,35 @@ namespace {
 
             vr::VRDriverInput()->UpdateBooleanComponent(m_components[ComponentPresence], m_frameState.shouldRender, 0);
 
-            LARGE_INTEGER nowQpc = {};
-            QueryPerformanceCounter(&nowQpc);
-            XrTime now = 0;
-            CHECK_XRCMD(xrConvertWin32PerformanceCounterToTimeKHR(m_instance.Get(), &nowQpc, &now));
+            // Without XR_FB_display_refresh_rate, guess the refresh rate from the predicted display period.
+            if (!m_xrGetDisplayRefreshRateFB) {
+                float refreshRate = 1e9f / m_frameState.predictedDisplayPeriod;
+                TraceLoggingWriteTagged(
+                    local, "HmdDriver_UpdateHeadProperties", TLArg(refreshRate, "PredictedRefreshRate"));
 
-            float vsyncToPhotonsTime = (m_frameState.predictedDisplayTime - now) / 1e9f;
-            float refreshRate = 1e9f / m_frameState.predictedDisplayPeriod;
-#if 1
-            // TODO: These values are all over the place.
-            // Perform a quick heuristic to filter them out.
-            // - Ignore values below 72 Hz.
-            // - Detect by range.
-            if (refreshRate >= 71.f) {
-                if (refreshRate >= 118.f) {
-                    refreshRate = 120.f;
-                } else if (refreshRate >= 98.f) {
-                    refreshRate = 100.f;
-                } else if (refreshRate >= 94.f) {
-                    refreshRate = 96.f;
-                } else if (refreshRate >= 88.f) {
-                    refreshRate = 90.f;
-                } else if (refreshRate >= 78.f) {
-                    refreshRate = 80.f;
-                } else if (refreshRate >= 70.f) {
-                    refreshRate = 72.f;
-                }
-
-                // Conservatively assume 1 full frame.
-                vsyncToPhotonsTime = 1.f / refreshRate;
-#else
-            {
-#endif
-                if (std::abs(m_refreshRate - refreshRate) > 1.0001f) {
-                    DriverLog("Detected refresh rate: %u Hz (photon time: %.3fms)",
-                              (uint32_t)std::round(refreshRate),
-                              vsyncToPhotonsTime * 1e3f);
-                    vr::VRProperties()->SetFloatProperty(container, vr::Prop_DisplayFrequency_Float, refreshRate);
-                    m_refreshRate = refreshRate;
-                    vr::VRProperties()->SetFloatProperty(
-                        container, vr::Prop_SecondsFromVsyncToPhotons_Float, vsyncToPhotonsTime);
-                    m_vsyncToPhotonsTime = vsyncToPhotonsTime;
+                // TODO: These values are all over the place.
+                // Perform a quick heuristic to filter them out.
+                // - Ignore values below 60 Hz.
+                // - Detect by range.
+                if (refreshRate >= 58.f) {
+                    if (refreshRate >= 118.f) {
+                        refreshRate = 120.f;
+                    } else if (refreshRate >= 98.f) {
+                        refreshRate = 100.f;
+                    } else if (refreshRate >= 94.f) {
+                        refreshRate = 96.f;
+                    } else if (refreshRate >= 88.f) {
+                        refreshRate = 90.f;
+                    } else if (refreshRate >= 78.f) {
+                        refreshRate = 80.f;
+                    } else if (refreshRate >= 70.f) {
+                        refreshRate = 72.f;
+                    } else {
+                        refreshRate = 60.f;
+                    }
+                    SetRefreshRate(refreshRate);
                 }
             }
-
-            TraceLoggingWriteTagged(local,
-                                    "HmdDriver_UpdateHeadProperties",
-                                    TLArg(vsyncToPhotonsTime, "VsyncToPhotonsTime"),
-                                    TLArg(refreshRate, "RefreshRate"));
 
             XrViewLocateInfo locateInfo = {XR_TYPE_VIEW_LOCATE_INFO};
             locateInfo.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
@@ -1532,6 +1569,54 @@ namespace {
                     container, vr::Prop_DriverRequestsApplicationPause_Bool, requestPause);
                 m_isApplicationPauseRequested = requestPause;
             }
+        }
+
+        void SetRefreshRate(float refreshRate) {
+            if (refreshRate <= 0.f || std::abs(m_refreshRate - refreshRate) < 0.01f) {
+                return;
+            }
+
+            // Conservatively assume 1 full frame.
+            const float vsyncToPhotonsTime = 1.f / refreshRate;
+            DriverLog("Refresh rate: %u Hz (photon time: %.3fms)",
+                      (uint32_t)std::round(refreshRate),
+                      vsyncToPhotonsTime * 1e3f);
+
+            const vr::PropertyContainerHandle_t container =
+                vr::VRProperties()->TrackedDeviceToPropertyContainer(m_deviceIndex);
+
+            vr::VRProperties()->SetFloatProperty(container, vr::Prop_DisplayFrequency_Float, refreshRate);
+            vr::VRProperties()->SetFloatProperty(
+                container, vr::Prop_SecondsFromVsyncToPhotons_Float, vsyncToPhotonsTime);
+
+            m_refreshRate = refreshRate;
+            m_vsyncToPhotonsTime = vsyncToPhotonsTime;
+        }
+
+        void ApplyPreferredRefreshRate() {
+            if (!m_xrRequestDisplayRefreshRateFB || m_availableRefreshRates.empty()) {
+                return;
+            }
+
+            vr::EVRSettingsError error = vr::VRSettingsError_None;
+            const float preferredRefreshRate =
+                vr::VRSettings()->GetFloat(vr::k_pch_SteamVR_Section, vr::k_pch_SteamVR_PreferredRefreshRate, &error);
+            if (error != vr::VRSettingsError_None || preferredRefreshRate <= 0.f) {
+                return;
+            }
+
+            // Use the closest available refresh rate.
+            const float refreshRate = *std::min_element(
+                m_availableRefreshRates.cbegin(), m_availableRefreshRates.cend(), [&](float a, float b) {
+                    return std::abs(a - preferredRefreshRate) < std::abs(b - preferredRefreshRate);
+                });
+            if (refreshRate == m_requestedRefreshRate) {
+                return;
+            }
+
+            m_requestedRefreshRate = refreshRate;
+            const XrResult result = m_xrRequestDisplayRefreshRateFB(m_session.Get(), refreshRate);
+            DriverLog("Requested refresh rate: %u Hz (%s)", (uint32_t)std::round(refreshRate), xr::ToCString(result));
         }
 
         void ProcessFrameSwapchains() {
@@ -1988,6 +2073,11 @@ namespace {
         float m_horizontalFovTangent = 1.f;
         float m_verticalFovTangent = 1.f;
         float m_refreshRate = 0;
+        PFN_xrEnumerateDisplayRefreshRatesFB m_xrEnumerateDisplayRefreshRatesFB = nullptr;
+        PFN_xrGetDisplayRefreshRateFB m_xrGetDisplayRefreshRateFB = nullptr;
+        PFN_xrRequestDisplayRefreshRateFB m_xrRequestDisplayRefreshRateFB = nullptr;
+        std::vector<float> m_availableRefreshRates;
+        float m_requestedRefreshRate = 0;
         float m_vsyncToPhotonsTime = 0;
 
         // Reminder: C++ data members are destroyed in reverse order of declaration.
