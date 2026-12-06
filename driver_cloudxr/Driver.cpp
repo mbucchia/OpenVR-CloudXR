@@ -246,6 +246,16 @@ namespace {
 
                         // Create the OpenXR instance.
                         m_extensions = xr::CreateExtensionContext(k_RequestedExtensions);
+                        {
+                            const auto supportedExtensions = xr::EnumerateInstanceExtensionProperties();
+                            DriverLog("Runtime supports %u extensions:", (uint32_t)supportedExtensions.size());
+                            for (const auto& extension : supportedExtensions) {
+                                DriverLog("  %s (version %u)%s",
+                                          extension.extensionName,
+                                          extension.extensionVersion,
+                                          m_extensions.IsEnabled(extension.extensionName) ? " [enabled]" : "");
+                            }
+                        }
                         if (!m_extensions.SupportsD3D11) {
                             throw std::runtime_error("Runtime does not support Direct3D 11!");
                         }

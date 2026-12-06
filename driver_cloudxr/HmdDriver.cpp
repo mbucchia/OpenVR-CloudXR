@@ -180,10 +180,9 @@ namespace {
 
             // Cache useful state.
             m_hasEyeTracking = m_system.EyeGazeInteractionProperties.supportsEyeGazeInteraction;
-            DriverLog(m_hasEyeTracking ? "Instance supports eye tracking" : "Instance does not support eye tracking");
+            DriverLog(m_hasEyeTracking ? "System supports eye tracking" : "System does not support eye tracking");
             m_hasHandTracking = m_system.HandTrackingProperties.supportsHandTracking;
-            DriverLog(m_hasHandTracking ? "Instance supports hand tracking"
-                                        : "Instance does not support hand tracking");
+            DriverLog(m_hasHandTracking ? "System supports hand tracking" : "System does not support hand tracking");
             // Only show the hand tracking settings when supported (see the settings schema).
             vr::VRPathsSetGlobalBool("/driver_cloudxr/hand_tracking_supported",
                                      m_extensions.SupportsHandJointTracking && m_hasHandTracking);
@@ -196,7 +195,7 @@ namespace {
                 CHECK_XRCMD(xrGetViewConfigurationProperties(
                     m_instance.Get(), m_system.Id, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, &properties));
                 m_isFovMutable = properties.fovMutable;
-                DriverLog(m_isFovMutable ? "Instance supports mutable FOV" : "Instance does not support mutable FOV");
+                DriverLog(m_isFovMutable ? "System supports mutable FOV" : "System does not support mutable FOV");
                 // Only show the FOV tangent settings when supported (see the settings schema).
                 vr::VRPathsSetGlobalBool("/driver_cloudxr/fov_tangents_supported", m_isFovMutable);
             }
