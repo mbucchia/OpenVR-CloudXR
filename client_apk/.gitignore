@@ -8,3 +8,6 @@ build/
 /local.properties
 .idea/
 *.iml
+
+# npm.
+node_modules/

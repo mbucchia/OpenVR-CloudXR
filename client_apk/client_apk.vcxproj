@@ -56,6 +56,11 @@
     <None Include="app\src\main\AndroidManifest.xml" />
     <None Include="app\src\main\java\com\mbucchia\cxrclient\MainActivity.kt" />
     <None Include="app\src\main\res\values\strings.xml" />
+    <None Include="web\index.html" />
+    <None Include="web\package.json" />
+    <None Include="web\src\main.ts" />
+    <None Include="web\tsconfig.json" />
+    <None Include="web\webpack.config.js" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

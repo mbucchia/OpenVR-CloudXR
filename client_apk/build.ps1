@@ -44,5 +44,15 @@ elseif (!$env:JAVA_HOME -or !(Test-Path (Join-Path $env:JAVA_HOME "bin\java.exe"
     exit 1
 }
 
+# The web client is built with npm. Same as above: prefer the installed Node.js, otherwise use the one on the PATH.
+$nodeDir = Join-Path $ToolsDir "node"
+if (Test-Path (Join-Path $nodeDir "npm.cmd")) {
+    $env:PATH = "$nodeDir;$env:PATH"
+}
+elseif (!(Get-Command npm -ErrorAction SilentlyContinue)) {
+    Write-Host "build.ps1 : error : Node.js not found. Run install-dependencies.ps1 first."
+    exit 1
+}
+
 & (Join-Path $PSScriptRoot "gradlew.bat") -p $PSScriptRoot @Tasks
 exit $LASTEXITCODE

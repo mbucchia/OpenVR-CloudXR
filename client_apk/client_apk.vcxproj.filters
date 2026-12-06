@@ -16,6 +16,12 @@
     <Filter Include="Gradle Scripts">
       <UniqueIdentifier>{4730C273-CAE1-4BF0-AA6E-9AF616202C70}</UniqueIdentifier>
     </Filter>
+    <Filter Include="web">
+      <UniqueIdentifier>{22E73698-B440-46F8-A432-C921F66B9C73}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="web\src">
+      <UniqueIdentifier>{9BDDAD1C-A2B7-4BA3-BDD2-541634728C92}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Build Scripts">
       <UniqueIdentifier>{A8358865-D905-4698-8FD2-FF896B2880DC}</UniqueIdentifier>
     </Filter>
@@ -52,6 +58,21 @@
     </None>
     <None Include="app\src\main\res\values\strings.xml">
       <Filter>app\res</Filter>
+    </None>
+    <None Include="web\index.html">
+      <Filter>web</Filter>
+    </None>
+    <None Include="web\package.json">
+      <Filter>web</Filter>
+    </None>
+    <None Include="web\src\main.ts">
+      <Filter>web\src</Filter>
+    </None>
+    <None Include="web\tsconfig.json">
+      <Filter>web</Filter>
+    </None>
+    <None Include="web\webpack.config.js">
+      <Filter>web</Filter>
     </None>
   </ItemGroup>
 </Project>

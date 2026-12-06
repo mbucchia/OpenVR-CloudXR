@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Installs the tools needed to build the Android client: a JDK and the Android SDK.
+Installs the tools needed to build the Android client: a JDK, the Android SDK and Node.js (for the web client).
 
 .DESCRIPTION
 Everything goes into one folder (.tools next to this script by default), so nothing is installed system-wide and the
@@ -38,6 +38,12 @@ $Jdk = @{
     Algorithm = "SHA256"
     Hash      = "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2"
 }
+$Node = @{
+    # Node.js 26 (LTS), with npm.
+    Url       = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
+    Algorithm = "SHA256"
+    Hash      = "3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c"
+}
 $CmdlineTools = @{
     # Android SDK command-line tools 24.0, which include the Android CLI (android.exe).
     Url       = "https://dl.google.com/android/repository/commandlinetools-win-17093898_latest.zip"
@@ -54,6 +60,7 @@ $SdkPackages = @(
 
 $jdkDir = Join-Path $ToolsDir "jdk"
 $sdkDir = Join-Path $ToolsDir "android-sdk"
+$nodeDir = Join-Path $ToolsDir "node"
 $downloadDir = Join-Path $ToolsDir "downloads"
 
 # Download a file (unless already there) and check its checksum.
@@ -124,6 +131,9 @@ New-Item -ItemType Directory -Force $downloadDir | Out-Null
 Install-Archive $Jdk $jdkDir
 $env:JAVA_HOME = $jdkDir
 
+# Node.js. build.ps1 puts it on the PATH.
+Install-Archive $Node $nodeDir
+
 # Android SDK. The command-line tools must live in cmdline-tools\latest. sdkmanager is now a batch file that forwards
 # to the Android CLI, and cmd.exe would split the package names at ";", so we call the Android CLI directly.
 Install-Archive $CmdlineTools (Join-Path $sdkDir "cmdline-tools\latest")
@@ -143,5 +153,6 @@ if ($ToolsDir -eq $defaultToolsDir) {
 
 Write-Host ""
 Write-Host "Done. JAVA_HOME=$jdkDir"
+Write-Host "      Node.js=$nodeDir"
 Write-Host "      ANDROID_HOME=$sdkDir"
 Write-Host "Build with .\build.ps1"
