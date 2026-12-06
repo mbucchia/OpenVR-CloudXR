@@ -30,8 +30,9 @@ namespace driver {
         virtual std::string GetInteractionProfile() const = 0;
         virtual void SendHapticEvent(const vr::VREvent_HapticVibration_t& data) = 0;
         virtual void ApplySettingsChanges() = 0;
-        virtual void UpdateTrackingState(XrTime time) = 0;
+        virtual void UpdateTrackingState(XrTime time, bool yieldToHand) = 0;
         virtual void UpdateInputsState(XrTime time) = 0;
+        virtual bool IsTracked() const = 0;
         virtual void LeaveStandby() = 0;
         virtual const char* GetSerialNumber() const = 0;
         virtual vr::TrackedDeviceIndex_t GetDeviceIndex() const = 0;

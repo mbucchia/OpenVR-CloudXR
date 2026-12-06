@@ -81,8 +81,10 @@ namespace {
         HandDriver(xr::InstanceHandle& instance,
                    xr::SessionHandle& session,
                    xr::SpaceHandle& referenceSpace,
-                   vr::ETrackedControllerRole role)
-            : m_role(role), m_instance(instance), m_session(session), m_referenceSpace(referenceSpace) {
+                   vr::ETrackedControllerRole role,
+                   bool supportsDataSource)
+            : m_role(role), m_instance(instance), m_session(session), m_referenceSpace(referenceSpace),
+              m_supportsDataSource(supportsDataSource) {
             TraceLocalActivity(local);
             const bool isLeft = m_role == vr::TrackedControllerRole_LeftHand;
             TraceLoggingWriteStart(local, "HandDriver_Ctor", TLArg(isLeft ? "Left" : "Right", "Role"));
@@ -172,6 +174,16 @@ namespace {
                 XrHandTrackerCreateInfoEXT createInfo = {XR_TYPE_HAND_TRACKER_CREATE_INFO_EXT};
                 createInfo.hand = isLeft ? XR_HAND_LEFT_EXT : XR_HAND_RIGHT_EXT;
                 createInfo.handJointSet = XR_HAND_JOINT_SET_DEFAULT_EXT;
+
+                // Only track actual hands, not hands derived from the motion controllers.
+                const XrHandTrackingDataSourceEXT dataSource = XR_HAND_TRACKING_DATA_SOURCE_UNOBSTRUCTED_EXT;
+                XrHandTrackingDataSourceInfoEXT dataSourceInfo = {XR_TYPE_HAND_TRACKING_DATA_SOURCE_INFO_EXT};
+                dataSourceInfo.requestedDataSourceCount = 1;
+                dataSourceInfo.requestedDataSources = const_cast<XrHandTrackingDataSourceEXT*>(&dataSource);
+                if (m_supportsDataSource) {
+                    createInfo.next = &dataSourceInfo;
+                }
+
                 CHECK_XRCMD(
                     xrCreateHandTrackerEXT(m_session.Get(), &createInfo, m_handTracker.Put(xrDestroyHandTrackerEXT)));
                 if (isLeft) {
@@ -312,17 +324,21 @@ namespace {
             TraceLoggingWriteStop(local, "HandDriver_ApplySettingsChanges");
         }
 
-        void UpdateTrackingState(XrTime time) override {
+        void UpdateTrackingState(XrTime time, bool yieldToController) override {
             TraceLocalActivity(local);
             const bool isLeft = m_role == vr::TrackedControllerRole_LeftHand;
             TraceLoggingWriteStart(local,
                                    "HandDriver_UpdateTrackingState",
                                    TLArg(m_deviceIndex, "ObjectId"),
                                    TLArg(isLeft ? "Left" : "Right", "Role"),
-                                   TLArg(time, "Time"));
+                                   TLArg(time, "Time"),
+                                   TLArg(yieldToController, "YieldToController"));
 
             vr::DriverPose_t pose = {};
             pose.qWorldFromDriverRotation.w = pose.qDriverFromHeadRotation.w = pose.qRotation.w = 1.0;
+
+            m_isYieldingToController = yieldToController;
+            m_isActive = false;
 
             if (m_ready) {
                 if (m_actions[ComponentIndexPinch].Get() != XR_NULL_HANDLE) {
@@ -369,8 +385,10 @@ namespace {
                                         TLArg((int)joints[k_TrackedJoint].locationFlags, "LocationFlags"),
                                         TLArg(xr::ToString(joints[k_TrackedJoint].pose).c_str(), "TrackedJointPose"));
 
-                // Update the root pose.
-                pose.deviceIsConnected = locations.isActive;
+                // Update the root pose. When the hand yields to the controller, report it as disconnected, so that
+                // SteamVR gives the hand role to the controller.
+                m_isActive = locations.isActive;
+                pose.deviceIsConnected = locations.isActive && !m_isYieldingToController;
                 pose.result = vr::TrackingResult_Running_OutOfRange;
 
                 pose.poseIsValid = Pose::IsPoseValid(joints[k_TrackedJoint].locationFlags);
@@ -549,7 +567,10 @@ namespace {
                 }
 
                 // Detect gestures. These may not be used if the hand interaction profile is active.
-                {
+                if (m_isYieldingToController) {
+                    m_indexPinch = 0.f;
+                    m_indexPalmTouch = false;
+                } else {
                     XrHandJointLocationEXT otherJoints[XR_HAND_JOINT_COUNT_EXT] = {};
                     if (isLeft) {
                         locations.next = nullptr;
@@ -574,7 +595,14 @@ namespace {
                                    TLArg(isLeft ? "Left" : "Right", "Role"),
                                    TLArg(time, "Time"));
 
-            if (m_ready) {
+            if (m_ready && m_isYieldingToController) {
+                // Release all inputs while the controller has priority.
+                vr::VRDriverInput()->UpdateScalarComponent(m_components[ComponentIndexPinch], 0.f, 0.0);
+                vr::VRDriverInput()->UpdateScalarComponent(m_components[ComponentGrip], 0.f, 0.0);
+                if (isLeft) {
+                    vr::VRDriverInput()->UpdateBooleanComponent(m_components[ComponentMenu], false, 0.0);
+                }
+            } else if (m_ready) {
                 const auto updateAnalog = [&](Component index) {
                     if (m_actions[index].Get() == XR_NULL_HANDLE) {
                         return false;
@@ -611,6 +639,10 @@ namespace {
 
         vr::TrackedDeviceIndex_t GetDeviceIndex() const {
             return m_deviceIndex;
+        }
+
+        bool IsActive() const override {
+            return m_isActive;
         }
 
         const char* GetSerialNumber() const {
@@ -681,6 +713,10 @@ namespace {
         float m_indexPinch = 0.f;
         bool m_indexPalmTouch = false;
 
+        const bool m_supportsDataSource;
+        bool m_isActive = false;
+        bool m_isYieldingToController = false;
+
         DirectX::XMMATRIX m_poseOffset = DirectX::XMMatrixIdentity();
     };
 } // namespace
@@ -689,7 +725,8 @@ namespace driver {
     std::unique_ptr<IHandDriver> CreateHandDriver(xr::InstanceHandle& instance,
                                                   xr::SessionHandle& session,
                                                   xr::SpaceHandle& referenceSpace,
-                                                  vr::ETrackedControllerRole role) {
-        return std::make_unique<HandDriver>(instance, session, referenceSpace, role);
+                                                  vr::ETrackedControllerRole role,
+                                                  bool supportsDataSource) {
+        return std::make_unique<HandDriver>(instance, session, referenceSpace, role, supportsDataSource);
     }
 } // namespace driver

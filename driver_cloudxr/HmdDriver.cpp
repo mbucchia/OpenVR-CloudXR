@@ -242,11 +242,12 @@ namespace {
                                                                             : vr::TrackedControllerRole_RightHand);
                 if (m_extensions.SupportsHandJointTracking && m_hasHandTracking &&
                     vr::VRSettings()->GetBool("driver_cloudxr", "enable_hand_tracking")) {
-                    m_handDriver[side] = CreateHandDriver(m_instance,
-                                                          m_session,
-                                                          m_referenceSpace,
-                                                          side == 0 ? vr::TrackedControllerRole_LeftHand
-                                                                    : vr::TrackedControllerRole_RightHand);
+                    m_handDriver[side] = CreateHandDriver(
+                        m_instance,
+                        m_session,
+                        m_referenceSpace,
+                        side == 0 ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand,
+                        m_extensions.IsEnabled(XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME));
                 }
             }
 
@@ -1109,9 +1110,11 @@ namespace {
 
                 UpdateTrackingState(timeForHeadTracking);
                 for (uint32_t side = 0; side < 2; side++) {
-                    m_controllerDriver[side]->UpdateTrackingState(timeForControllerTracking);
+                    const bool isHandInControl = m_handDriver[side] && m_isHandInControl[side];
+                    m_controllerDriver[side]->UpdateTrackingState(timeForControllerTracking, isHandInControl);
                     if (m_handDriver[side]) {
-                        m_handDriver[side]->UpdateTrackingState(timeForControllerTracking);
+                        m_handDriver[side]->UpdateTrackingState(timeForControllerTracking, !isHandInControl);
+                        UpdateHandRole(side, timeForControllerTracking);
                     }
                 }
                 if (m_hasEyeTracking) {
@@ -1552,6 +1555,34 @@ namespace {
             vr::VREvent_Reserved_t event = {0, 0};
             vr::VRServerDriverHost()->VendorSpecificEvent(
                 m_deviceIndex, vr::VREvent_DriverRequestedQuit, (vr::VREvent_Data_t&)event, 0);
+        }
+
+        void UpdateHandRole(uint32_t side, XrTime time) {
+            const bool isHandActive = m_handDriver[side]->IsActive();
+            const bool isControllerTracked = m_controllerDriver[side]->IsTracked();
+
+            // With XR_EXT_hand_tracking_data_source, the hand is only active when the hand is actually tracked (not
+            // holding a controller), so it has priority. Otherwise, the runtime may derive the hand from the controller
+            // being held, so the controller has priority.
+            const bool wantsHand = m_extensions.IsEnabled(XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME)
+                                       ? isHandActive
+                                       : isHandActive && !isControllerTracked;
+            if (wantsHand == m_isHandInControl[side]) {
+                m_handRoleChangeTime[side] = 0;
+                return;
+            }
+
+            static constexpr XrDuration k_HandRoleChangeDelay = 500'000'000;
+            if (!m_handRoleChangeTime[side]) {
+                m_handRoleChangeTime[side] = time;
+            }
+            if (time - m_handRoleChangeTime[side] >= k_HandRoleChangeDelay) {
+                DriverLog("%s hand role: %s",
+                          side == 0 ? "Left" : "Right",
+                          wantsHand ? "hand tracking" : "motion controller");
+                m_isHandInControl[side] = wantsHand;
+                m_handRoleChangeTime[side] = 0;
+            }
         }
 
         void OnSessionStateChanged(XrSessionState state) {
@@ -2103,6 +2134,8 @@ namespace {
 
         std::unique_ptr<IControllerDriver> m_controllerDriver[2];
         std::unique_ptr<IHandDriver> m_handDriver[2];
+        bool m_isHandInControl[2] = {};
+        XrTime m_handRoleChangeTime[2] = {};
 
         XrFrameState m_frameState = {XR_TYPE_FRAME_STATE};
         XrFovf m_cachedEyeFov[xr::StereoView::Count] = {};

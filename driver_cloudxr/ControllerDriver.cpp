@@ -569,13 +569,16 @@ namespace {
             TraceLoggingWriteStop(local, "ControllerDriver_ApplySettingsChanges");
         }
 
-        void UpdateTrackingState(XrTime time) override {
+        void UpdateTrackingState(XrTime time, bool yieldToHand) override {
             TraceLocalActivity(local);
             TraceLoggingWriteStart(local,
                                    "ControllerDriver_UpdateTrackingState",
                                    TLArg(m_deviceIndex, "ObjectId"),
                                    TLArg(m_role == vr::TrackedControllerRole_LeftHand ? "Left" : "Right", "Role"),
-                                   TLArg(time, "Time"));
+                                   TLArg(time, "Time"),
+                                   TLArg(yieldToHand, "YieldToHand"));
+
+            m_isYieldingToHand = yieldToHand;
 
             vr::DriverPose_t pose = {};
             pose.qWorldFromDriverRotation.w = pose.qDriverFromHeadRotation.w = pose.qRotation.w = 1.0;
@@ -648,7 +651,13 @@ namespace {
                         pose.result = vr::TrackingResult_Running_OK;
                     }
                 }
+                // When the controller yields to the hand, report it as disconnected, so that SteamVR gives the hand
+                // role to the hand tracking device.
+                m_isTracked = pose.deviceIsConnected && pose.result == vr::TrackingResult_Running_OK;
+                pose.deviceIsConnected = pose.deviceIsConnected && !m_isYieldingToHand;
                 vr::VRServerDriverHost()->TrackedDevicePoseUpdated(m_deviceIndex, pose, sizeof(pose));
+            } else {
+                m_isTracked = false;
             }
 
             TraceLoggingWriteStop(
@@ -667,6 +676,7 @@ namespace {
             if (m_ready) {
                 bool thumbstickClickState = false;
 
+                // Release all inputs while the hand has priority.
                 const auto updateButton = [&](Component index) {
                     XrActionStateGetInfo info = {XR_TYPE_ACTION_STATE_GET_INFO};
                     info.action = m_actions[index].Get();
@@ -676,9 +686,10 @@ namespace {
                                             "ControllerDriver_UpdateInputs_UpdateBooleanComponent",
                                             TLArg(!!state.isActive, "IsActive"),
                                             TLArg(!!state.currentState, "State"));
-                    vr::VRDriverInput()->UpdateBooleanComponent(m_components[index], state.currentState, 0.0);
+                    const bool value = state.currentState && !m_isYieldingToHand;
+                    vr::VRDriverInput()->UpdateBooleanComponent(m_components[index], value, 0.0);
                     if (index == ComponentThumbstickClick) {
-                        thumbstickClickState = state.currentState;
+                        thumbstickClickState = value;
                     }
                 };
                 const auto updateAnalog = [&](Component index) {
@@ -690,7 +701,8 @@ namespace {
                                             "ControllerDriver_UpdateInputs_UpdateScalarComponent",
                                             TLArg(!!state.isActive, "IsActive"),
                                             TLArg(state.currentState, "State"));
-                    vr::VRDriverInput()->UpdateScalarComponent(m_components[index], state.currentState, 0.0);
+                    vr::VRDriverInput()->UpdateScalarComponent(
+                        m_components[index], m_isYieldingToHand ? 0.f : state.currentState, 0.0);
                 };
 
                 updateAnalog(ComponentTrigger);
@@ -728,8 +740,10 @@ namespace {
                                             TLArg(!!state.currentState, "State"));
                     emulatedMenuClickState = emulatedMenuClickState || (thumbstickClickState && state.currentState);
 
-                    vr::VRDriverInput()->UpdateBooleanComponent(
-                        m_components[ComponentMenu], m_useSystemButton && emulatedMenuClickState, 0.0);
+                    vr::VRDriverInput()->UpdateBooleanComponent(m_components[ComponentMenu],
+                                                                m_useSystemButton && emulatedMenuClickState &&
+                                                                    !m_isYieldingToHand,
+                                                                0.0);
                 }
                 updateButton(ComponentButton1);
                 updateButton(ComponentButton1Touch);
@@ -742,6 +756,10 @@ namespace {
 
         vr::TrackedDeviceIndex_t GetDeviceIndex() const {
             return m_deviceIndex;
+        }
+
+        bool IsTracked() const override {
+            return m_isTracked;
         }
 
         const char* GetSerialNumber() const {
@@ -770,6 +788,8 @@ namespace {
         DirectX::XMMATRIX m_poseOffset = DirectX::XMMatrixIdentity();
 
         bool m_useSystemButton = true;
+        bool m_isTracked = false;
+        bool m_isYieldingToHand = false;
     };
 } // namespace
 

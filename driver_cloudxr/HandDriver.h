@@ -29,8 +29,9 @@ namespace driver {
         virtual std::vector<XrActionSuggestedBinding> CreateBindings(XrActionSet actionSet) = 0;
         virtual std::string GetInteractionProfile() const = 0;
         virtual void ApplySettingsChanges() = 0;
-        virtual void UpdateTrackingState(XrTime time) = 0;
+        virtual void UpdateTrackingState(XrTime time, bool yieldToController) = 0;
         virtual void UpdateInputsState(XrTime time) = 0;
+        virtual bool IsActive() const = 0;
         virtual void LeaveStandby() = 0;
         virtual const char* GetSerialNumber() const = 0;
         virtual vr::TrackedDeviceIndex_t GetDeviceIndex() const = 0;
@@ -39,6 +40,7 @@ namespace driver {
     std::unique_ptr<IHandDriver> CreateHandDriver(xr::InstanceHandle& instance,
                                                   xr::SessionHandle& session,
                                                   xr::SpaceHandle& referenceSpace,
-                                                  vr::ETrackedControllerRole role);
+                                                  vr::ETrackedControllerRole role,
+                                                  bool supportsDataSource);
 
 } // namespace driver
