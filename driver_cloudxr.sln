@@ -30,6 +30,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Scripts", "Scripts", "{1A3B
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "client_utility", "client_utility\client_utility.vcxproj", "{0232C71A-4F88-494D-BA0D-E71EEFCB4CB4}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "client_apk", "client_apk\client_apk.vcxproj", "{4DCFA3BC-F80A-4B6E-8F43-A71AFC78DEA1}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{8EC462FD-D22E-90A8-E5CE-7E832BA40C5D}"
 	ProjectSection(SolutionItems) = preProject
 		.gitignore = .gitignore
@@ -104,6 +106,10 @@ Global
 		{4D888630-45DB-4CAA-8AAA-3C4CE33F90AB}.Debug|x64.Build.0 = Debug|x64
 		{4D888630-45DB-4CAA-8AAA-3C4CE33F90AB}.Release|x64.ActiveCfg = Release|x64
 		{4D888630-45DB-4CAA-8AAA-3C4CE33F90AB}.Release|x64.Build.0 = Release|x64
+		{4DCFA3BC-F80A-4B6E-8F43-A71AFC78DEA1}.Debug|x64.ActiveCfg = Debug|x64
+		{4DCFA3BC-F80A-4B6E-8F43-A71AFC78DEA1}.Debug|x64.Build.0 = Debug|x64
+		{4DCFA3BC-F80A-4B6E-8F43-A71AFC78DEA1}.Release|x64.ActiveCfg = Release|x64
+		{4DCFA3BC-F80A-4B6E-8F43-A71AFC78DEA1}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

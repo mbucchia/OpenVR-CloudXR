@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="app">
+      <UniqueIdentifier>{9CF8C648-69FD-4CCB-9253-9BCF259066DA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="app\manifests">
+      <UniqueIdentifier>{947F6B83-A97F-4C84-91C9-D835970611A1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="app\kotlin">
+      <UniqueIdentifier>{0AC0E2ED-313F-49E2-A375-54157C0BE370}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="app\res">
+      <UniqueIdentifier>{A47FB113-C7C2-49C0-BA98-8BE6E526D602}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Gradle Scripts">
+      <UniqueIdentifier>{4730C273-CAE1-4BF0-AA6E-9AF616202C70}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Build Scripts">
+      <UniqueIdentifier>{A8358865-D905-4698-8FD2-FF896B2880DC}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include=".gitattributes" />
+    <None Include=".gitignore" />
+    <None Include="build.ps1">
+      <Filter>Build Scripts</Filter>
+    </None>
+    <None Include="install-dependencies.ps1">
+      <Filter>Build Scripts</Filter>
+    </None>
+    <None Include="settings.gradle.kts">
+      <Filter>Gradle Scripts</Filter>
+    </None>
+    <None Include="build.gradle.kts">
+      <Filter>Gradle Scripts</Filter>
+    </None>
+    <None Include="gradle.properties">
+      <Filter>Gradle Scripts</Filter>
+    </None>
+    <None Include="gradle\wrapper\gradle-wrapper.properties">
+      <Filter>Gradle Scripts</Filter>
+    </None>
+    <None Include="app\build.gradle.kts">
+      <Filter>Gradle Scripts</Filter>
+    </None>
+    <None Include="app\src\main\AndroidManifest.xml">
+      <Filter>app\manifests</Filter>
+    </None>
+    <None Include="app\src\main\java\com\mbucchia\cxrclient\MainActivity.kt">
+      <Filter>app\kotlin</Filter>
+    </None>
+    <None Include="app\src\main\res\values\strings.xml">
+      <Filter>app\res</Filter>
+    </None>
+  </ItemGroup>
+</Project>

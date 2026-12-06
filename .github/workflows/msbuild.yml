@@ -38,6 +38,10 @@ jobs:
       working-directory: ${{env.GITHUB_WORKSPACE}}
       run: nuget restore ${{env.SOLUTION_FILE_PATH}}
 
+    # The runner comes with the Android SDK. Use the same JDK as client_apk\install-dependencies.ps1.
+    - name: Select JDK 21
+      run: echo "JAVA_HOME=$env:JAVA_HOME_21_X64" >> $env:GITHUB_ENV
+
     - name: Build
       working-directory: ${{env.GITHUB_WORKSPACE}}
       run: |

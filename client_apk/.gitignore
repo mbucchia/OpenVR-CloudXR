@@ -1,0 +1,10 @@
+# Tools installed by install-dependencies.ps1.
+/.tools/
+
+# Gradle and Android Studio.
+.gradle/
+.kotlin/
+build/
+/local.properties
+.idea/
+*.iml

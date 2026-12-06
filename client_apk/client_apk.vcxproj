@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{4DCFA3BC-F80A-4B6E-8F43-A71AFC78DEA1}</ProjectGuid>
+    <Keyword>MakeFileProj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(SolutionDir)\bin\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)\obj\$(Platform)\$(Configuration)\$(ProjectName)\</IntDir>
+    <!-- The APK is built by Gradle (see build.ps1), then copied next to the other binaries. -->
+    <GradleBuildScript>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)build.ps1"</GradleBuildScript>
+    <GradleVariant>$(Configuration.ToLower())</GradleVariant>
+    <GradleApk>$(ProjectDir)app\build\outputs\apk\$(GradleVariant)\app-$(GradleVariant).apk</GradleApk>
+    <NMakeOutput>$(OutDir)cxrclient.apk</NMakeOutput>
+    <!-- The APK also goes into the distribution, next to the driver. -->
+    <DistributionClientDir>$(SolutionDir)\bin\distribution\client\</DistributionClientDir>
+    <CopyApk>copy /y "$(GradleApk)" "$(NMakeOutput)" &amp;&amp; (if not exist "$(DistributionClientDir)" mkdir "$(DistributionClientDir)") &amp;&amp; copy /y "$(GradleApk)" "$(DistributionClientDir)cxrclient.apk"</CopyApk>
+    <NMakeBuildCommandLine>$(GradleBuildScript) assemble$(Configuration) &amp;&amp; $(CopyApk)</NMakeBuildCommandLine>
+    <NMakeReBuildCommandLine>$(GradleBuildScript) clean assemble$(Configuration) &amp;&amp; $(CopyApk)</NMakeReBuildCommandLine>
+    <!-- Delete the Gradle outputs directly, so that cleaning works even without the Android tools. -->
+    <NMakeCleanCommandLine>if exist "$(ProjectDir)app\build" rmdir /s /q "$(ProjectDir)app\build" &amp; if exist "$(ProjectDir)build" rmdir /s /q "$(ProjectDir)build" &amp; if exist "$(NMakeOutput)" del "$(NMakeOutput)" &amp; if exist "$(DistributionClientDir)cxrclient.apk" del "$(DistributionClientDir)cxrclient.apk"</NMakeCleanCommandLine>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include=".gitattributes" />
+    <None Include=".gitignore" />
+    <None Include="build.ps1" />
+    <None Include="install-dependencies.ps1" />
+    <None Include="settings.gradle.kts" />
+    <None Include="build.gradle.kts" />
+    <None Include="gradle.properties" />
+    <None Include="gradle\wrapper\gradle-wrapper.properties" />
+    <None Include="app\build.gradle.kts" />
+    <None Include="app\src\main\AndroidManifest.xml" />
+    <None Include="app\src\main\java\com\mbucchia\cxrclient\MainActivity.kt" />
+    <None Include="app\src\main\res\values\strings.xml" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>
