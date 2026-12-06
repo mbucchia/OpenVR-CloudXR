@@ -55,6 +55,8 @@
     <None Include="app\build.gradle.kts" />
     <None Include="app\src\main\AndroidManifest.xml" />
     <None Include="app\src\main\java\com\mbucchia\cxrclient\MainActivity.kt" />
+    <None Include="app\src\main\java\com\mbucchia\cxrclient\WebServer.kt" />
+    <None Include="app\src\main\java\com\mbucchia\cxrclient\WebServerService.kt" />
     <None Include="app\src\main\res\values\strings.xml" />
     <None Include="web\index.html" />
     <None Include="web\package.json" />

@@ -56,6 +56,12 @@
     <None Include="app\src\main\java\com\mbucchia\cxrclient\MainActivity.kt">
       <Filter>app\kotlin</Filter>
     </None>
+    <None Include="app\src\main\java\com\mbucchia\cxrclient\WebServer.kt">
+      <Filter>app\kotlin</Filter>
+    </None>
+    <None Include="app\src\main\java\com\mbucchia\cxrclient\WebServerService.kt">
+      <Filter>app\kotlin</Filter>
+    </None>
     <None Include="app\src\main\res\values\strings.xml">
       <Filter>app\res</Filter>
     </None>

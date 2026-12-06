@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CloudXR Client</string>
+    <string name="open_browser">Open in browser</string>
+    <string name="stop">Stop</string>
+    <string name="status_running">The CloudXR client is available at %1$s</string>
+    <string name="status_failed">Failed to start the web server: %1$s</string>
+    <string name="notification_channel">Web server</string>
+    <string name="notification_text">Serving the CloudXR client at %1$s</string>
 </resources>
